@@ -60,8 +60,8 @@ export default function MaintenanceOverviewContent({ user }: { user: { id: strin
     void load()
   }, [load])
 
-  const shown = useMemo(() => (filter === 'all' ? rows : rows.filter((r) => r.state !== 'ok')), [rows, filter])
-  const counts = useMemo(() => ({ due: rows.filter((r) => r.state === 'due' || r.state === 'never').length, draft: rows.filter((r) => r.state === 'draft').length }), [rows])
+  const shown = useMemo(() => (filter === 'all' ? rows : rows.filter((r) => r.state !== 'ok' || r.draft_report)), [rows, filter])
+  const counts = useMemo(() => ({ due: rows.filter((r) => r.state === 'due' || r.state === 'never').length, draft: rows.filter((r) => r.draft_report).length }), [rows])
 
   const columns: ColumnsType<Row> = [
     {

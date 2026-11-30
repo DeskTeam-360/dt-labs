@@ -14,6 +14,16 @@ export const isHomePage = (p: { url: string; depth: number | null }) => {
     return p.depth === 0
   }
 }
+/** Pages a customer does not care to see in a sample: login, account and checkout pages, and addresses with a query (pagination, filters). */
+const NOT_FOR_SAMPLES = /(^|\/)(wp-login(\.php)?|wp-admin|log-?in|sign-?in|sign-?up|register|my-account|account|lost-password|reset-password|cart|checkout|thank-?you)(\/|$)/i
+export const isSamplePage = (p: { url: string }) => {
+  try {
+    const u = new URL(p.url)
+    return !u.search && !NOT_FOR_SAMPLES.test(u.pathname)
+  } catch {
+    return false
+  }
+}
 /** Pages that opened fine and are real web pages: the ones worth a picture. */
 export const isCapturablePage = (p: PageLite) => p.status === 'completed' && (p.httpStatusCode ?? 200) < 400 && (!p.contentType || p.contentType.includes('html'))
 
@@ -29,7 +39,7 @@ export async function captureAfterCrawl(sessionId: string): Promise<number> {
   const pages = (await db.select().from(crawlPages).where(eq(crawlPages.crawlSessionId, sessionId))) as PageLite[]
   const usable = pages.filter(isCapturablePage)
   const home = usable.filter(isHomePage).sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0))[0]
-  const inner = usable.filter((p) => !isHomePage(p))
+  const inner = usable.filter((p) => !isHomePage(p) && isSamplePage(p))
   const pick = [...inner].sort(() => Math.random() - 0.5).slice(0, session.screenshotRandomCount)
   const urls = [...(session.screenshotHomepage && home ? [home.url] : []), ...pick.map((p) => p.url)]
 

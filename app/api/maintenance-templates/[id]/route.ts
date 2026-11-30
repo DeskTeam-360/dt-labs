@@ -108,3 +108,13 @@ export async function PUT(request: Request, ctx: Ctx) {
   if (items.length > 0) await db.insert(maintenanceTemplateItems).values(items.map((i, n) => ({ templateId: id, pos: n + 1, ...i })))
   return NextResponse.json({ ok: true })
 }
+
+/** DELETE /api/maintenance-templates/{id} - removes a template and its items (admin and operations). Reports already made keep their own copy of the items. */
+export async function DELETE(_req: Request, ctx: Ctx) {
+  const { id } = await ctx.params
+  const s = await staff(id, true)
+  if (s.error) return s.error
+  const [row] = await db.delete(maintenanceTemplates).where(eq(maintenanceTemplates.id, id)).returning({ id: maintenanceTemplates.id })
+  if (!row) return NextResponse.json({ error: 'Template not found' }, { status: 404 })
+  return NextResponse.json({ ok: true })
+}

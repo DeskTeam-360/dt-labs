@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined, SaveOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Col, Flex, Input, Layout, Menu, message, Modal, Radio, Row, Select, Space, Spin, Switch, Tag, Typography, Upload } from 'antd'
+import { Alert, Button, Card, Col, Flex, Input, Layout, Menu, message, Modal, Popconfirm, Radio, Row, Select, Space, Spin, Switch, Tag, Typography, Upload } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 
 import { SpaNavLink } from '@/components/common/SpaNavLink'
@@ -182,6 +182,22 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
     }
   }
 
+  const removeTemplate = async () => {
+    if (!tpl) return
+    try {
+      const res = await fetch(`/api/maintenance-templates/${tpl.id}`, { method: 'DELETE', credentials: 'include' })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body?.error || res.statusText)
+      message.success('Template deleted')
+      setDirty(false)
+      const rows = await loadList()
+      setSelected(rows[0]?.id ?? null)
+      if (!rows[0]) setTpl(null)
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Could not delete the template')
+    }
+  }
+
   const choose = (id: string) => {
     if (!dirty) return setSelected(id)
     Modal.confirm({ title: 'Discard your changes?', content: 'This template has changes that are not saved.', okText: 'Discard', onOk: () => setSelected(id) })
@@ -298,6 +314,15 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
 
                 <Space>
                   <Button type="primary" icon={<SaveOutlined />} loading={saving} disabled={!dirty} onClick={() => void save()}>Save template</Button>
+                  <Popconfirm
+                    title="Delete this template?"
+                    description="Reports already made keep their own copy of the items. It can not be undone."
+                    okText="Delete"
+                    okButtonProps={{ danger: true }}
+                    onConfirm={() => void removeTemplate()}
+                  >
+                    <Button danger icon={<DeleteOutlined />}>Delete template</Button>
+                  </Popconfirm>
                   {dirty ? <Text type="warning">Unsaved changes</Text> : null}
                 </Space>
               </Space>

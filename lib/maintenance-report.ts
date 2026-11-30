@@ -17,8 +17,10 @@ import {
   users,
   wpSites,
 } from '@/lib/db'
+import { domainExpiry } from '@/lib/domain-expiry'
 import { NEED_CHECK, resolveBranding } from '@/lib/maintenance-sources'
 import { cleanPageTitle } from '@/lib/page-title'
+import { phpSupport } from '@/lib/php-eol'
 import { assertPublicUrl } from '@/lib/web-screenshot'
 import { evaluateWpSite, wfSeverityLabel } from '@/lib/wp-health'
 import { siteMatchKey } from '@/lib/wp-monitor'
@@ -27,6 +29,8 @@ export const MAINTENANCE_TEMPLATE_KEYS = ['weekly', 'monthly'] as const
 /** A crawl older than this is not used to fill the picture and link items (it would describe an old site). */
 const CRAWL_MAX_AGE_DAYS = 14
 const SAMPLE_PAGES = 3
+/** A domain that expires within this many days is a problem to fix now. */
+const DOMAIN_WARN_DAYS = 60
 
 type ItemRow = typeof maintenanceReportItems.$inferSelect
 type Fill = { status: string | null; note?: string | null; link?: string | null }
@@ -202,6 +206,22 @@ export async function fillAutoItems(reportId: string): Promise<void> {
         const worst = [...facts.wordfence.issues].sort((a, b) => a.severity - b.severity).slice(0, 5)
         return { status: item.options[1] ?? item.options[0], note: `${facts.wordfence.open_issues} Wordfence issue(s): ${worst.map((i) => `[${wfSeverityLabel(i.severity)}] ${i.message}`).join(' | ')}` }
       }
+      case 'php_eol': {
+        if (!facts || !facts.last_seen_at || !facts.php_version) return { status: null, note: 'This site is not reporting its PHP version to WordPress Monitor' }
+        const s = phpSupport(facts.php_version)
+        if (s.state === 'unknown') return { status: null, note: `PHP version "${facts.php_version}" could not be read` }
+        if (s.state === 'supported') return { status: item.options[0], note: `PHP ${facts.php_version}${s.ends ? `, security fixes until ${fmtDate(new Date(`${s.ends}T00:00:00Z`))}` : ''}` }
+        const when = s.ends ? fmtDate(new Date(`${s.ends}T00:00:00Z`)) : 'a while ago'
+        return { status: item.options[1] ?? item.options[0], note: s.state === 'ended' ? `PHP ${facts.php_version} no longer gets security fixes (ended ${when}). Ask the host to move the site to a newer PHP.` : `PHP ${facts.php_version} stops getting security fixes on ${when} (${s.daysLeft} days). Plan the move to a newer PHP.` }
+      }
+      case 'domain_expiry': {
+        if (!host) return { status: null }
+        const d = await domainExpiry(host)
+        if (!d.expires) return { status: null, note: `The expiry date of ${d.domain} could not be read (${d.error}). Check it with the registrar.` }
+        const days = Math.ceil((d.expires.getTime() - Date.now()) / 86400000)
+        const text = `${d.domain} expires on ${fmtDate(d.expires)}`
+        return days > DOMAIN_WARN_DAYS ? { status: item.options[0], note: text } : { status: item.options[1] ?? item.options[0], note: days < 0 ? `${text}. It has already expired.` : `${text} (${days} days). Renew it soon.` }
+      }
       case 'spam_comments': {
         if (!facts || !facts.last_seen_at || facts.comments_spam == null) return { status: null, note: 'This site is not reporting comments to WordPress Monitor' }
         return facts.comments_spam === 0 ? { status: item.options[0] } : { status: item.options[1] ?? item.options[0], note: `${facts.comments_spam} spam comment(s) to remove` }
@@ -295,7 +315,7 @@ export async function loadMaintenanceReport(reportId: string) {
   const wpRows = website ? await db.select().from(wpSites) : []
   const wp = website ? wpRows.find((w) => siteMatchKey(w.siteUrl) === siteMatchKey(website.url)) : undefined
   const items = await db.select().from(maintenanceReportItems).where(eq(maintenanceReportItems.reportId, reportId)).orderBy(maintenanceReportItems.pos)
-  const [bound] = report.crawlSessionId ? await db.select({ snap: crawlSessions.wpSnapshot }).from(crawlSessions).where(eq(crawlSessions.id, report.crawlSessionId)).limit(1) : []
+  const [bound] = report.crawlSessionId ? await db.select({ snap: crawlSessions.wpSnapshot, snapAt: crawlSessions.wpSnapshotAt }).from(crawlSessions).where(eq(crawlSessions.id, report.crawlSessionId)).limit(1) : []
   const snapFacts = (bound?.snap as { facts?: { wp_version?: string | null; php_version?: string | null } } | null | undefined)?.facts ?? null
   const crawlRows = await db
     .select({ id: crawlSessions.id, createdAt: crawlSessions.createdAt, totalPages: crawlSessions.totalPages, brokenPages: crawlSessions.brokenPages })
@@ -303,9 +323,16 @@ export async function loadMaintenanceReport(reportId: string) {
     .where(and(eq(crawlSessions.companyWebsiteId, report.websiteId), eq(crawlSessions.status, 'completed')))
     .orderBy(desc(crawlSessions.createdAt))
   const crawls = crawlRows.map((c) => ({ id: c.id, created_at: c.createdAt ? new Date(c.createdAt).toISOString() : '', total_pages: c.totalPages ?? 0, broken_pages: c.brokenPages ?? 0 }))
+  // Is the site's data newer than what was kept with the crawl? Then the report may be missing updates that came after the crawl.
+  const liveAt = wp?.lastSeenAt ? new Date(wp.lastSeenAt) : null
+  const snapAt = bound?.snapAt ? new Date(bound.snapAt) : null
+  const wpFreshness = wp
+    ? { site_id: wp.id, snapshot_at: snapAt ? snapAt.toISOString() : null, live_at: liveAt ? liveAt.toISOString() : null, newer: !!report.crawlSessionId && (!snapAt || (liveAt !== null && liveAt.getTime() - snapAt.getTime() > 30 * 60000)) }
+    : null
   return {
     report,
     crawls,
+    wp: wpFreshness,
     branding,
     header: {
       company_name: company?.name ?? '',

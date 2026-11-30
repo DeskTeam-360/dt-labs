@@ -31,6 +31,7 @@ const out = (d: NonNullable<Awaited<ReturnType<typeof loadMaintenanceReport>>>) 
     crawl_session_id: d.report.crawlSessionId,
   },
   crawls: d.crawls,
+  wp: d.wp,
   header: d.header,
   branding: d.branding,
   items: d.items.map((i) => ({

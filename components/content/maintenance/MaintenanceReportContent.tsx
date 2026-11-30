@@ -27,6 +27,7 @@ type Item = {
   edited: boolean
 }
 type Report = { id: string; website_id: string; template_name: string; template_key: string; period_date: string; status: string; conclusion: string; share_token: string | null; crawl_session_id: string | null }
+type WpInfo = { site_id: string; snapshot_at: string | null; live_at: string | null; newer: boolean }
 type Crawl = { id: string; created_at: string; total_pages: number; broken_pages: number }
 type Header = { company_name: string; website_url: string; website_title: string; wp_version: string | null; php_version: string | null; developer: string | null }
 
@@ -41,13 +42,16 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const [header, setHeader] = useState<Header | null>(null)
   const [items, setItems] = useState<Item[]>([])
   const [crawls, setCrawls] = useState<Crawl[]>([])
+  const [wpInfo, setWpInfo] = useState<WpInfo | null>(null)
+  const [refreshingWp, setRefreshingWp] = useState(false)
   const [conclusion, setConclusion] = useState('')
   const [dirty, setDirty] = useState<Set<string>>(new Set())
   const [conclusionDirty, setConclusionDirty] = useState(false)
   const [newItem, setNewItem] = useState<Record<string, string>>({})
 
-  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[] }) => {
+  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[]; wp?: WpInfo | null }) => {
     setReport(body.report)
+    setWpInfo(body.wp ?? null)
     setCrawls(body.crawls ?? [])
     setHeader(body.header)
     setItems(body.items)
@@ -131,6 +135,28 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
     }
   }
 
+  /** Looks at the site now (kept with this report's crawl), then runs the automatic checks again on the new data. */
+  const refreshWp = async () => {
+    if (!wpInfo || !report?.crawl_session_id) return
+    setRefreshingWp(true)
+    try {
+      const res = await fetch(`/api/wp-monitor/sites/${wpInfo.site_id}/check`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ crawl_session_id: report.crawl_session_id }),
+      })
+      const j = (await res.json().catch(() => ({}))) as { report?: string; report_note?: string | null; error?: string }
+      if (!res.ok) throw new Error(j.error || 'The check failed')
+      if (j.report !== 'fresh') message.warning(`The site did not send a new report (${j.report_note ?? 'no answer'}); the last one is kept.`)
+      await save({ action: 'refresh' }, 'WordPress data refreshed')
+    } catch (e) {
+      message.error(e instanceof Error ? e.message : 'Could not refresh')
+    } finally {
+      setRefreshingWp(false)
+    }
+  }
+
   const isFinal = report?.status === 'final'
   const shareUrl = report?.share_token && typeof window !== 'undefined' ? `${window.location.origin}/report/${report.share_token}` : ''
   const copyShare = () => navigator.clipboard.writeText(shareUrl).then(() => message.success('Link copied'), () => message.error('Could not copy the link'))
@@ -170,6 +196,15 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                     <Descriptions.Item label="WordPress version">{header.wp_version ?? '—'}</Descriptions.Item>
                     <Descriptions.Item label="PHP version">{header.php_version ?? '—'}</Descriptions.Item>
                   </Descriptions>
+                  {wpInfo?.newer && !isFinal ? (
+                    <Alert
+                      style={{ marginTop: 12 }}
+                      type="warning"
+                      showIcon
+                      title={wpInfo.snapshot_at ? 'The site has reported since this crawl was checked, so plugin updates and security data in this report may be out of date.' : 'The WordPress data of this site was never kept with this crawl, so the report uses the latest data.'}
+                      action={<Button size="small" loading={refreshingWp} onClick={() => void refreshWp()}>Refresh WordPress data</Button>}
+                    />
+                  ) : null}
                   <Space wrap style={{ marginTop: 12 }}>
                     <Text type="secondary">Crawl:</Text>
                     <Select

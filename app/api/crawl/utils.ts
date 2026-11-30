@@ -341,6 +341,8 @@ export async function startCrawlProcess(
         try {
           const resolved = new URL(linkUrl.trim(), currentUrl)
           if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') continue
+          // Cloudflare's own paths (e.g. /cdn-cgi/l/email-protection, which its script turns back into an email address in a browser) are not pages of the site.
+          if (/\/cdn-cgi\//i.test(resolved.pathname)) continue
           linkUrl = resolved.href
         } catch {
           continue

@@ -5,6 +5,8 @@ export const MAINTENANCE_SOURCES: { value: string; label: string }[] = [
   { value: 'plugin_updates', label: 'Plugin updates (WordPress Monitor)' },
   { value: 'malware', label: 'Malware (Wordfence)' },
   { value: 'broken_links', label: 'Broken links (latest crawl)' },
+  { value: 'php_eol', label: 'PHP version still supported (WordPress Monitor)' },
+  { value: 'domain_expiry', label: 'Domain expiry date (registry lookup)' },
   { value: 'spam_comments', label: 'Spam comments waiting (WordPress Monitor)' },
   { value: 'spam_forms', label: 'Spam form entries waiting (Gravity Forms)' },
   { value: 'uploads_code_exec', label: 'Code execution off for Uploads (Wordfence)' },
