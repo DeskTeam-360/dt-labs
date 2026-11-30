@@ -39,6 +39,15 @@ export type WpFacts = {
   last_seen_at: string | null
 }
 
+/** Wordfence's own scale: 1 critical, 2 high, 3 medium, 4 low. */
+export const WF_SEVERITY_ORDER = ['Critical', 'High', 'Medium', 'Low'] as const
+export const wfSeverityLabel = (severity: number): (typeof WF_SEVERITY_ORDER)[number] => (severity <= 1 ? 'Critical' : severity === 2 ? 'High' : severity === 3 ? 'Medium' : 'Low')
+export const wfSeverityCounts = (issues: { severity: number }[]): Partial<Record<(typeof WF_SEVERITY_ORDER)[number], number>> => {
+  const out: Partial<Record<(typeof WF_SEVERITY_ORDER)[number], number>> = {}
+  for (const i of issues) out[wfSeverityLabel(i.severity)] = (out[wfSeverityLabel(i.severity)] ?? 0) + 1
+  return out
+}
+
 const HOUR_MS = 3600000
 const DAY_MS = 86400000
 const NO_REPORT_HOURS = 3
@@ -149,7 +158,17 @@ export function evaluateWpSite(lastSeenAt: Date | string | null | undefined, rep
     if (facts.core_update_available) problems.push({ code: 'core_update', level: 'yellow', text: `WordPress update available${facts.core_latest ? ` (${facts.core_latest})` : ''}` })
     if (facts.plugin_updates >= PLUGIN_UPDATES_WARN) problems.push({ code: 'plugin_updates', level: 'yellow', text: `${facts.plugin_updates} plugin updates pending` })
     if (facts.failed_logins_24h !== null && facts.failed_logins_24h > FAILED_LOGINS_WARN) problems.push({ code: 'failed_logins', level: 'yellow', text: `${facts.failed_logins_24h} failed logins in 24 hours` })
-    if (facts.wordfence.open_issues !== null && facts.wordfence.open_issues > 0) problems.push({ code: 'wordfence', level: 'yellow', text: `${facts.wordfence.open_issues} open Wordfence issue${facts.wordfence.open_issues === 1 ? '' : 's'}` })
+    if (facts.wordfence.open_issues !== null && facts.wordfence.open_issues > 0) {
+      // Critical and high issues turn the alarm red; only medium and low ones keep it yellow.
+      const bySeverity = wfSeverityCounts(facts.wordfence.issues)
+      const serious = (bySeverity.Critical ?? 0) + (bySeverity.High ?? 0)
+      const listed = Object.values(bySeverity).reduce((n, v) => n + v, 0)
+      const parts = WF_SEVERITY_ORDER.filter((k) => bySeverity[k]).map((k) => `${bySeverity[k]} ${k.toLowerCase()}`)
+      const rest = facts.wordfence.open_issues - listed
+      if (rest > 0) parts.push(`${rest} more`)
+      const total = `${facts.wordfence.open_issues} open Wordfence issue${facts.wordfence.open_issues === 1 ? '' : 's'}`
+      problems.push({ code: 'wordfence', level: serious > 0 ? 'red' : 'yellow', text: parts.length > 0 ? `${total} (${parts.join(', ')})` : total })
+    }
   }
 
   const level: WpHealthLevel = problems.some((p) => p.level === 'red') ? 'red' : problems.some((p) => p.level === 'yellow') ? 'yellow' : 'green'

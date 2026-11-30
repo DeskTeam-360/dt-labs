@@ -20,7 +20,7 @@ import {
 import { NEED_CHECK, resolveBranding } from '@/lib/maintenance-sources'
 import { cleanPageTitle } from '@/lib/page-title'
 import { assertPublicUrl } from '@/lib/web-screenshot'
-import { evaluateWpSite } from '@/lib/wp-health'
+import { evaluateWpSite, wfSeverityLabel } from '@/lib/wp-health'
 import { siteMatchKey } from '@/lib/wp-monitor'
 
 export const MAINTENANCE_TEMPLATE_KEYS = ['weekly', 'monthly'] as const
@@ -198,7 +198,9 @@ export async function fillAutoItems(reportId: string): Promise<void> {
       case 'malware': {
         if (!facts || !facts.last_seen_at || !facts.wordfence.active || facts.wordfence.open_issues === null) return { status: null, note: 'Wordfence is not reporting for this site' }
         if (facts.wordfence.open_issues === 0) return { status: item.options[0] }
-        return { status: item.options[1] ?? item.options[0], note: `${facts.wordfence.open_issues} Wordfence issue(s): ${facts.wordfence.issues.slice(0, 5).map((i) => i.message).join(' | ')}` }
+        // The most serious first, each with its level (this note stays inside the team).
+        const worst = [...facts.wordfence.issues].sort((a, b) => a.severity - b.severity).slice(0, 5)
+        return { status: item.options[1] ?? item.options[0], note: `${facts.wordfence.open_issues} Wordfence issue(s): ${worst.map((i) => `[${wfSeverityLabel(i.severity)}] ${i.message}`).join(' | ')}` }
       }
       case 'spam_comments': {
         if (!facts || !facts.last_seen_at || facts.comments_spam == null) return { status: null, note: 'This site is not reporting comments to WordPress Monitor' }

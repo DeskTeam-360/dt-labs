@@ -2,7 +2,7 @@
 
 import { Descriptions, Space, Tag, Typography } from 'antd'
 
-import type { WpFacts, WpHealthLevel, WpProblem } from '@/lib/wp-health'
+import { wfSeverityLabel,type WpFacts, type WpHealthLevel, type WpProblem } from '@/lib/wp-health'
 
 const { Text } = Typography
 
@@ -87,9 +87,15 @@ export default function WpSiteDetails({ wp }: { wp: Pick<WpSiteSummary, 'site_ur
         <div>
           <Text strong>Wordfence issues</Text>
           <ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>
-            {f.wordfence.issues.map((i, idx) => (
-              <li key={idx}>{i.message}</li>
-            ))}
+            {[...f.wordfence.issues].sort((a, b) => a.severity - b.severity).map((i, idx) => {
+              const label = wfSeverityLabel(i.severity)
+              return (
+                <li key={idx}>
+                  <Tag color={label === 'Critical' ? 'red' : label === 'High' ? 'volcano' : label === 'Medium' ? 'gold' : 'default'} style={{ marginRight: 6 }}>{label}</Tag>
+                  {i.message}
+                </li>
+              )
+            })}
           </ul>
         </div>
       ) : null}
