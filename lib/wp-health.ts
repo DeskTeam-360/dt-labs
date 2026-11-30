@@ -32,8 +32,10 @@ export type WpFacts = {
   forms: { active: boolean; spam: number | null; total: number | null; last_24h: number | null }
   /** Shown avatars (Gravatar) and the installed plugins; null = the plugin on the site is too old to say. */
   avatars_enabled: boolean | null
-  installed_plugins: { slug: string; name: string; active: boolean }[] | null
-  administrators: { login: string; email: string }[] | null
+  installed_plugins: { slug: string; name: string; version: string | null; active: boolean }[] | null
+  installed_themes: { slug: string; name: string; version: string | null; active: boolean }[] | null
+  /** two_factor null = the site cannot tell (no Wordfence Login Security or Two Factor plugin); last_login null = not known. */
+  administrators: { login: string; email: string; registered: string | null; two_factor: boolean | null; last_login: string | null }[] | null
   /** The version of the DeskTeam360 Monitor plugin on the site; null = a version that does not say (before 0.3.2). */
   plugin_version: string | null
   last_seen_at: string | null
@@ -129,9 +131,20 @@ export function evaluateWpSite(lastSeenAt: Date | string | null | undefined, rep
     },
     avatars_enabled: typeof r.site?.avatars_enabled === 'boolean' ? r.site.avatars_enabled : null,
     installed_plugins: Array.isArray(r.site?.installed_plugins)
-      ? r.site.installed_plugins.map((p: any) => ({ slug: String(p?.slug ?? '').slice(0, 100), name: String(p?.name ?? '').slice(0, 100), active: p?.active === true }))
+      ? r.site.installed_plugins.map((p: any) => ({ slug: String(p?.slug ?? '').slice(0, 100), name: String(p?.name ?? '').slice(0, 100), version: typeof p?.version === 'string' ? p.version.slice(0, 40) : null, active: p?.active === true }))
       : null,
-    administrators: Array.isArray(users.administrators) ? users.administrators.map((a: any) => ({ login: String(a?.login ?? '').slice(0, 100), email: String(a?.email ?? '').slice(0, 150) })) : null,
+    installed_themes: Array.isArray(r.site?.installed_themes)
+      ? r.site.installed_themes.map((t: any) => ({ slug: String(t?.slug ?? '').slice(0, 100), name: String(t?.name ?? '').slice(0, 100), version: typeof t?.version === 'string' ? t.version.slice(0, 40) : null, active: t?.active === true }))
+      : null,
+    administrators: Array.isArray(users.administrators)
+      ? users.administrators.map((a: any) => ({
+          login: String(a?.login ?? '').slice(0, 100),
+          email: String(a?.email ?? '').slice(0, 150),
+          registered: typeof a?.registered === 'string' ? a.registered : null,
+          two_factor: typeof a?.two_factor === 'boolean' ? a.two_factor : null,
+          last_login: typeof a?.last_login === 'string' ? a.last_login : null,
+        }))
+      : null,
     plugin_version: typeof r.plugin_version === 'string' ? r.plugin_version.slice(0, 20) : null,
     last_seen_at: seen ? seen.toISOString() : null,
   }

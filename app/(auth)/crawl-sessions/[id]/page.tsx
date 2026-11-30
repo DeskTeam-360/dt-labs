@@ -26,6 +26,8 @@ export default async function CrawlSessionDetailPage({ params }: { params: Promi
     id: s.id,
     company_website_id: s.companyWebsiteId,
     wp_snapshot_at: s.wpSnapshotAt?.toISOString() ?? null,
+    broken_images: s.brokenImages ?? null,
+    images_checked: s.imagesChecked ?? null,
     status: s.status,
     total_pages: s.totalPages,
     crawled_pages: s.crawledPages,

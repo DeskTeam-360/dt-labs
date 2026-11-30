@@ -342,6 +342,7 @@ export default function CompanyDetailContent({
       title: website.title || '',
       description: website.description || '',
       is_primary: website.is_primary || false,
+      sample_paths: website.sample_paths || [],
     })
     setWebsiteModalVisible(true)
   }
@@ -360,6 +361,7 @@ export default function CompanyDetailContent({
             title: values.title || null,
             description: values.description || null,
             is_primary: isPrimary,
+            sample_paths: values.sample_paths ?? [],
             company_id: companyData.id,
           }),
         })
@@ -374,6 +376,7 @@ export default function CompanyDetailContent({
             title: values.title || null,
             description: values.description || null,
             is_primary: isPrimary,
+            sample_paths: values.sample_paths ?? [],
           }),
         })
         message.success('Website created successfully')
@@ -834,6 +837,15 @@ export default function CompanyDetailContent({
                     </Form.Item>
                   </Col>
                 </Row>
+
+                <Form.Item
+                  label={<Text strong>Sample pages (max 3)</Text>}
+                  name="sample_paths"
+                  tooltip="Pages that are always photographed after a crawl and shown in the maintenance report, instead of random ones. Write the path, for example /about. Leave empty for random pages."
+                  extra="For example /about, /contact, /get-started. Press Enter after each one."
+                >
+                  <Select mode="tags" maxCount={3} tokenSeparators={[',', ' ']} open={false} placeholder="/about" />
+                </Form.Item>
 
                 <Form.Item
                   label={<Text strong>Description</Text>}

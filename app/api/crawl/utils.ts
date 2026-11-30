@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 
 import { captureAfterCrawl } from '@/lib/crawl-auto-screenshots'
 import { alertNewExternalLinks } from '@/lib/crawl-external-alerts'
+import { checkCrawlImages, collectImages, type ImageUsers } from '@/lib/crawl-images'
 import { db } from '@/lib/db'
 import { companyWebsites, crawlPages, crawlSessions } from '@/lib/db/schema'
 import { checkWpAfterCrawl } from '@/lib/wp-check'
@@ -88,6 +89,7 @@ export async function startCrawlProcess(
   let failedCount = 0
   let uncrawledCount = 0 // Track uncrawlable pages (non-HTML content)
   let brokenCount = 0 // Track broken pages (HTTP error status codes: 400, 401, 403, 404, 500, 502, 503, 504)
+  const imageUsers: ImageUsers = new Map() // the images the pages show, looked at when the crawl is done
 
   // Simple crawler implementation
   // In production, you'd want to use a proper web scraping library
@@ -325,6 +327,8 @@ export async function startCrawlProcess(
 
       const descMatch = html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i)
       const description = descMatch ? descMatch[1].trim() : null
+
+      collectImages(html, currentUrl, imageUsers)
 
       // Extract links (simplified)
       const linkMatches = html.matchAll(/<a[^>]*href=["']([^"']+)["'][^>]*>/gi)
@@ -623,6 +627,14 @@ export async function startCrawlProcess(
   }
   
   console.log(`[Crawl] Session ${sessionId} completed successfully`)
+
+  // The images of the pages: which of them do not load. A failure here never turns a finished crawl into a failed one.
+  try {
+    const img = await checkCrawlImages(sessionId, imageUsers, new URL(startUrl).hostname)
+    console.log(`[Crawl] ${img.checked} image(s) looked at, ${img.broken} broken`)
+  } catch (imageError) {
+    console.error('[Crawl] Could not check the images:', imageError)
+  }
 
   // A failed alert never turns a finished crawl into a failed one.
   try {

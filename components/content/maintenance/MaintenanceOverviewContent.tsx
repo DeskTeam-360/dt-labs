@@ -25,6 +25,7 @@ type Row = {
   last_crawl_at: string | null
   last_crawl_age_days: number | null
   schedule: { next_run_at: string | null; template_key: string | null } | null
+  schedules: { template_key: string | null; next_run_at: string | null }[]
 }
 
 const STATE: Record<Row['state'], { color: string; label: string }> = {
@@ -93,10 +94,14 @@ export default function MaintenanceOverviewContent({ user }: { user: { id: strin
     {
       title: 'Schedule',
       render: (_: unknown, r) =>
-        r.schedule ? (
+        r.schedules && r.schedules.length > 0 ? (
           <div>
-            {r.schedule.next_run_at ? <DateDisplay date={r.schedule.next_run_at} /> : '-'}
-            <div><Text type="secondary">{r.schedule.template_key ? `then a ${r.schedule.template_key} draft` : 'crawl only'}</Text></div>
+            {r.schedules.map((s, i) => (
+              <div key={i}>
+                {s.next_run_at ? <DateDisplay date={s.next_run_at} /> : '-'}
+                <div><Text type="secondary">{s.template_key ? `then a ${s.template_key} draft` : 'crawl only'}</Text></div>
+              </div>
+            ))}
           </div>
         ) : (
           <Text type="secondary">Not scheduled</Text>

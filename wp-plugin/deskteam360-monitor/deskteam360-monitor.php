@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DeskTeam360 Monitor
  * Description: Sends WordPress/PHP version, comments, Gravity Forms entry log and Wordfence log to an external endpoint, signed with a secret key (HMAC).
- * Version: 0.3.4
+ * Version: 0.4.0
  * Requires PHP: 7.4
  * Author: DeskTeam360
  *
@@ -63,7 +63,7 @@ final class DT360_Monitor {
 			'sent_at'     => gmdate( 'c' ),
 			'wp_version'  => $wp_version,
 			'php_version' => PHP_VERSION,
-			'plugin_version' => '0.3.4',
+			'plugin_version' => '0.4.0',
 			'updates'     => self::updates(),
 			'comments'    => self::comments(),
 			'gravityforms' => self::gravity_forms(),
@@ -84,13 +84,20 @@ final class DT360_Monitor {
 		foreach ( get_plugins() as $file => $p ) {
 			$plugins[] = array(
 				'slug'   => dirname( $file ) === '.' ? basename( $file, '.php' ) : dirname( $file ),
-				'name'   => $p['Name'],
-				'active' => is_plugin_active( $file ),
+				'name'    => $p['Name'],
+				'version' => $p['Version'],
+				'active'  => is_plugin_active( $file ),
 			);
+		}
+		$themes        = array();
+		$current_theme = get_stylesheet();
+		foreach ( wp_get_themes() as $slug => $t ) {
+			$themes[] = array( 'slug' => $slug, 'name' => $t->get( 'Name' ), 'version' => $t->get( 'Version' ), 'active' => $slug === $current_theme );
 		}
 		return array(
 			'avatars_enabled'   => (bool) get_option( 'show_avatars' ),
 			'installed_plugins' => array_slice( $plugins, 0, 200 ),
+			'installed_themes'  => array_slice( $themes, 0, 50 ),
 		);
 	}
 
@@ -133,12 +140,32 @@ final class DT360_Monitor {
 	private static function users() {
 		global $wpdb;
 		$admins = array();
+		// Two-factor: Wordfence Login Security keeps a secret per user in wfls_2fa_secrets; the Two Factor plugin keeps the chosen providers in user meta.
+		// null = this site has neither, so it cannot be told.
+		$wf2fa_table = self::find_wf_table( 'wfls_2fa_secrets' );
+		$wf2fa_users = array();
+		if ( $wf2fa_table ) {
+			$wf2fa_users = array_map( 'intval', (array) $wpdb->get_col( "SELECT DISTINCT user_id FROM `$wf2fa_table`" ) );
+		}
+		$two_factor_plugin = class_exists( 'Two_Factor_Core' );
+		$logins_table      = self::find_wf_table( 'wfLogins' );
 		foreach ( get_users( array( 'role' => 'administrator', 'number' => 100 ) ) as $u ) {
+			$two_factor = null;
+			if ( $wf2fa_table || $two_factor_plugin ) {
+				$two_factor = in_array( (int) $u->ID, $wf2fa_users, true ) || ( $two_factor_plugin && ! empty( get_user_meta( $u->ID, '_two_factor_enabled_providers', true ) ) );
+			}
+			$last_login = null;
+			if ( $logins_table ) {
+				$t          = $wpdb->get_var( $wpdb->prepare( "SELECT MAX(ctime) FROM `$logins_table` WHERE fail = 0 AND userID = %d", (int) $u->ID ) );
+				$last_login = $t ? gmdate( 'c', (int) $t ) : null;
+			}
 			$admins[] = array(
 				'id'         => (int) $u->ID,
 				'login'      => $u->user_login,
 				'email'      => $u->user_email,
 				'registered' => $u->user_registered,
+				'two_factor' => $two_factor,
+				'last_login' => $last_login,
 			);
 		}
 		$out   = array( 'administrators' => $admins, 'failed_logins_24h' => null );

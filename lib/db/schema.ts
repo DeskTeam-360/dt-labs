@@ -556,6 +556,8 @@ export const companyWebsites = pgTable('company_websites', {
   title: varchar('title', { length: 255 }),
   description: text('description'),
   isPrimary: boolean('is_primary').default(false),
+  /** Up to three page paths always shown in the maintenance sample instead of random pages (migration 109). */
+  samplePaths: text('sample_paths').array().notNull().default([]),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 })
@@ -579,6 +581,9 @@ export const crawlSessions = pgTable('crawl_sessions', {
   /** What the WordPress site reported when this crawl was checked (Check now); see migration 103. */
   wpSnapshot: jsonb('wp_snapshot').$type<Record<string, unknown> | null>(),
   wpSnapshotAt: ts('wp_snapshot_at'),
+  /** Images of the crawled pages that did not load; images_checked is null for a crawl made before images were looked at (migration 108). */
+  brokenImages: jsonb('broken_images').$type<{ url: string; status: number | null; error: string | null; pages: string[] }[] | null>(),
+  imagesChecked: integer('images_checked'),
   startedAt: ts('started_at'),
   completedAt: ts('completed_at'),
   createdAt: ts('created_at').notNull().defaultNow(),

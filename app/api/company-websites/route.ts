@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { db } from '@/lib/db'
 import { companyWebsites, wpSites } from '@/lib/db'
+import { normalizeSamplePaths } from '@/lib/sample-paths'
 import { evaluateWpSite } from '@/lib/wp-health'
 import { siteMatchKey } from '@/lib/wp-monitor'
 
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
     title: r.title,
     description: r.description,
     is_primary: r.isPrimary ?? false,
+    sample_paths: r.samplePaths ?? [],
     created_at: r.createdAt ? new Date(r.createdAt).toISOString() : '',
     updated_at: r.updatedAt ? new Date(r.updatedAt).toISOString() : '',
     wp_site: (() => {
@@ -70,7 +72,7 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json()
-  const { company_id, url, title, description, is_primary } = body
+  const { company_id, url, title, description, is_primary, sample_paths } = body
 
   if (!company_id || !url) {
     return NextResponse.json({ error: 'company_id and url are required' }, { status: 400 })
@@ -91,6 +93,7 @@ export async function POST(request: Request) {
       title: title || null,
       description: description || null,
       isPrimary: is_primary || false,
+      samplePaths: normalizeSamplePaths(sample_paths),
     })
     .returning()
 
@@ -106,6 +109,7 @@ export async function POST(request: Request) {
       title: row.title,
       description: row.description,
       is_primary: row.isPrimary ?? false,
+      sample_paths: row.samplePaths ?? [],
       created_at: row.createdAt ? new Date(row.createdAt).toISOString() : '',
       updated_at: row.updatedAt ? new Date(row.updatedAt).toISOString() : '',
     },

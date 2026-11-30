@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { db } from '@/lib/db'
 import { companyWebsites } from '@/lib/db'
+import { normalizeSamplePaths } from '@/lib/sample-paths'
 
 /** PATCH /api/company-websites/[id] */
 export async function PATCH(
@@ -17,7 +18,7 @@ export async function PATCH(
 
   const { id } = await params
   const body = await request.json()
-  const { url, title, description, is_primary, company_id } = body
+  const { url, title, description, is_primary, company_id, sample_paths } = body
 
   const existing = await db.select().from(companyWebsites).where(eq(companyWebsites.id, id)).limit(1)
   if (!existing.length) {

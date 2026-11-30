@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, isNotNull, lt, sql } from 'drizzle-orm'
 import { connect } from 'tls'
 
 import { isHomePage } from '@/lib/crawl-auto-screenshots'
@@ -18,6 +18,7 @@ import {
   wpSites,
 } from '@/lib/db'
 import { domainExpiry } from '@/lib/domain-expiry'
+import { lookupEmailAuth } from '@/lib/email-auth-dns'
 import { NEED_CHECK, resolveBranding } from '@/lib/maintenance-sources'
 import { cleanPageTitle } from '@/lib/page-title'
 import { phpSupport } from '@/lib/php-eol'
@@ -206,6 +207,75 @@ export async function fillAutoItems(reportId: string): Promise<void> {
         const worst = [...facts.wordfence.issues].sort((a, b) => a.severity - b.severity).slice(0, 5)
         return { status: item.options[1] ?? item.options[0], note: `${facts.wordfence.open_issues} Wordfence issue(s): ${worst.map((i) => `[${wfSeverityLabel(i.severity)}] ${i.message}`).join(' | ')}` }
       }
+      case 'broken_images': {
+        if (!crawl) return { status: null, note: 'No crawl yet' }
+        const s = crawl.session
+        if (s.imagesChecked === null || s.imagesChecked === undefined) return { status: null, note: 'This crawl did not look at the images, crawl again' }
+        const list = s.brokenImages ?? []
+        if (list.length === 0) return { status: item.options[0], note: `${s.imagesChecked} images looked at, all load` }
+        const sample = list.slice(0, 5).map((b) => `${b.url} (${b.status ?? b.error ?? 'failed'})`).join(' | ')
+        return { status: item.options[1] ?? item.options[0], note: `${list.length} of ${s.imagesChecked} images do not load: ${sample}` }
+      }
+      case 'email_auth': {
+        if (!host) return { status: null }
+        const e = await lookupEmailAuth(host)
+        const problems: string[] = []
+        if (!e.spf.found) problems.push('no SPF record')
+        else if (e.spf.multiple) problems.push('more than one SPF record (mail servers may reject them all)')
+        else if (e.spf.weak) problems.push('the SPF record allows anyone to send (+all or ?all)')
+        if (!e.dmarc.found) problems.push('no DMARC record')
+        const dmarc = e.dmarc.found ? `DMARC ok (policy ${e.dmarc.policy ?? 'unknown'}${e.dmarc.policy === 'none' ? ', monitoring only' : ''})` : 'DMARC missing'
+        const dkim = e.dkim.found.length > 0 ? `DKIM found (${e.dkim.found.slice(0, 3).join(', ')})` : 'DKIM not found under the usual names, ask the mail provider'
+        const summary = `${e.domain}: SPF ${e.spf.found ? 'ok' : 'missing'}, ${dmarc}, ${dkim}`
+        return problems.length === 0 ? { status: item.options[0], note: summary } : { status: item.options[1] ?? item.options[0], note: `${summary}. To fix: ${problems.join('; ')}.` }
+      }
+      case 'admin_review': {
+        if (!facts || !facts.last_seen_at || facts.administrators == null) return { status: null, note: 'This site is not reporting its administrators to WordPress Monitor' }
+        const admins = facts.administrators
+        const known2fa = admins.some((a) => a.two_factor !== null && a.two_factor !== undefined)
+        const no2fa = admins.filter((a) => a.two_factor === false)
+        const stale = admins.filter((a) => a.last_login && Date.now() - new Date(a.last_login).getTime() > 180 * 86400000)
+        const who = (list: typeof admins) => list.map((a) => `${a.login}${a.email ? ` (${a.email})` : ''}`).join(', ')
+        const issues: string[] = []
+        if (no2fa.length > 0) issues.push(`No 2FA: ${who(no2fa)}`)
+        if (stale.length > 0) issues.push(`No login for over 180 days: ${who(stale)}`)
+        if (issues.length === 0 && !known2fa) return { status: null, note: `${admins.length} administrator(s). 2FA cannot be read on this site (it needs Wordfence Login Security or the Two Factor plugin), check it by hand.` }
+        return issues.length === 0 ? { status: item.options[0], note: `${admins.length} administrator(s), all with 2FA` } : { status: item.options[1] ?? item.options[0], note: `${issues.join(' | ')}${known2fa ? '' : ' | 2FA cannot be read on this site'}` }
+      }
+      case 'update_log': {
+        if (!facts || !facts.last_seen_at || facts.installed_plugins == null) return { status: null, note: 'The plugin on the site cannot list the installed plugins and their versions yet, update it' }
+        if (!crawl) return { status: null, note: 'No crawl yet' }
+        const [prev] = await db
+          .select({ snap: crawlSessions.wpSnapshot, at: crawlSessions.wpSnapshotAt })
+          .from(crawlSessions)
+          .where(and(eq(crawlSessions.companyWebsiteId, website.id), isNotNull(crawlSessions.wpSnapshot), lt(crawlSessions.createdAt, crawl.session.createdAt as Date)))
+          .orderBy(desc(crawlSessions.createdAt))
+          .limit(1)
+        const before = (prev?.snap as { facts?: Facts } | null | undefined)?.facts
+        if (!before || before.installed_plugins == null || !before.installed_plugins.some((p) => p.version)) return { status: null, note: 'No earlier snapshot with versions to compare with yet. The log starts from the next crawl.' }
+        const diff = (label: string, now: { slug: string; name: string; version: string | null }[], was: { slug: string; name: string; version: string | null }[]) => {
+          const wasBySlug = new Map(was.map((x) => [x.slug, x]))
+          const nowBySlug = new Map(now.map((x) => [x.slug, x]))
+          const out: string[] = []
+          for (const x of now) {
+            const w = wasBySlug.get(x.slug)
+            if (!w) out.push(`${x.name} ${x.version ?? ''} (new ${label})`.replace(/\s+/g, ' '))
+            else if (w.version && x.version && w.version !== x.version) out.push(`${x.name} ${w.version} -> ${x.version}`)
+          }
+          for (const w of was) if (!nowBySlug.has(w.slug)) out.push(`${w.name} (removed ${label})`)
+          return out
+        }
+        const changes = [
+          ...(before.wp_version && facts.wp_version && before.wp_version !== facts.wp_version ? [`WordPress ${before.wp_version} -> ${facts.wp_version}`] : []),
+          ...(before.php_version && facts.php_version && before.php_version !== facts.php_version ? [`PHP ${before.php_version} -> ${facts.php_version}`] : []),
+          ...diff('plugin', facts.installed_plugins, before.installed_plugins),
+          ...(facts.installed_themes && before.installed_themes ? diff('theme', facts.installed_themes, before.installed_themes) : []),
+        ]
+        const since = prev?.at ? fmtDate(new Date(prev.at)) : 'the previous crawl'
+        return changes.length === 0
+          ? { status: item.options[0], note: `No plugin, theme or WordPress change since ${since}` }
+          : { status: item.options[0], note: `Since ${since}: ${changes.slice(0, 25).join('; ')}${changes.length > 25 ? `; and ${changes.length - 25} more` : ''}` }
+      }
       case 'php_eol': {
         if (!facts || !facts.last_seen_at || !facts.php_version) return { status: null, note: 'This site is not reporting its PHP version to WordPress Monitor' }
         const s = phpSupport(facts.php_version)
@@ -359,5 +429,5 @@ export async function loadSharedMaintenanceReport(token: string) {
 }
 
 /** Notes the system wrote from plugin and security scans stay inside the team: they name plugins and weaknesses. */
-const PRIVATE_NOTE_SOURCES = new Set(['plugin_updates', 'malware', 'uploads_code_exec', 'file_manager', 'dummy_user'])
+const PRIVATE_NOTE_SOURCES = new Set(['plugin_updates', 'malware', 'uploads_code_exec', 'file_manager', 'dummy_user', 'admin_review'])
 export const isPrivateNote = (item: { source: string | null; autoFilled: boolean; edited: boolean }) => !!item.source && PRIVATE_NOTE_SOURCES.has(item.source) && item.autoFilled && !item.edited

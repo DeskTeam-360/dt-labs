@@ -37,13 +37,15 @@ export async function GET() {
     if (!cur || (s.maintenanceTemplateKey && !cur.maintenanceTemplateKey)) schedule.set(s.companyWebsiteId, s)
   }
 
+  const allSchedules = schedules
   const now = Date.now()
   const data = sites.map((w) => {
     const rep = lastReport.get(w.id)
     const draft = draftReport.get(w.id)
     const sch = schedule.get(w.id)
-    const key = sch?.maintenanceTemplateKey ?? rep?.templateKey ?? 'weekly'
-    const cycle = CYCLE_DAYS[key] ?? 7
+    // With several schedules (a weekly and a monthly one) the shortest cycle decides when a report is due.
+    const keys = allSchedules.filter((x) => x.companyWebsiteId === w.id && x.maintenanceTemplateKey).map((x) => x.maintenanceTemplateKey as string)
+    const cycle = keys.length > 0 ? Math.min(...keys.map((k) => CYCLE_DAYS[k] ?? 7)) : (CYCLE_DAYS[rep?.templateKey ?? 'weekly'] ?? 7)
     const repAge = rep ? Math.floor((now - Date.parse(`${rep.periodDate}T00:00:00Z`)) / DAY) : null
     const crawl = lastCrawl.get(w.id)
     const state = !rep ? (draft ? 'draft' : 'never') : repAge !== null && repAge >= cycle ? (draft ? 'draft' : 'due') : 'ok'
@@ -59,6 +61,8 @@ export async function GET() {
       last_crawl_at: crawl ? crawl.toISOString() : null,
       last_crawl_age_days: crawl ? Math.floor((now - crawl.getTime()) / DAY) : null,
       schedule: sch ? { next_run_at: sch.nextRunAt ? new Date(sch.nextRunAt).toISOString() : null, template_key: sch.maintenanceTemplateKey } : null,
+      // A website can have several schedules (for example a weekly and a monthly report): every one is listed.
+      schedules: allSchedules.filter((x) => x.companyWebsiteId === w.id).map((x) => ({ template_key: x.maintenanceTemplateKey, next_run_at: x.nextRunAt ? new Date(x.nextRunAt).toISOString() : null })).sort((a, b) => (a.next_run_at ?? '').localeCompare(b.next_run_at ?? '')),
     }
   })
   const order: Record<string, number> = { due: 0, never: 1, draft: 2, ok: 3 }

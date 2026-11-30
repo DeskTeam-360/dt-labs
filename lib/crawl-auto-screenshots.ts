@@ -1,11 +1,20 @@
 import { eq } from 'drizzle-orm'
 
-import { crawlPages, crawlSessions, db } from '@/lib/db'
+import { companyWebsites, crawlPages, crawlSessions, db } from '@/lib/db'
+import { pathKey } from '@/lib/sample-paths'
 import { captureAndSave } from '@/lib/web-capture-store'
 
 const DEVICES: ('desktop' | 'mobile')[] = ['desktop', 'mobile']
 
 type PageLite = { url: string; depth: number | null; status: string | null; httpStatusCode: number | null; contentType: string | null }
+
+const pathOf = (url: string) => {
+  try {
+    return pathKey(new URL(url).pathname)
+  } catch {
+    return ''
+  }
+}
 
 export const isHomePage = (p: { url: string; depth: number | null }) => {
   try {
@@ -39,9 +48,25 @@ export async function captureAfterCrawl(sessionId: string): Promise<number> {
   const pages = (await db.select().from(crawlPages).where(eq(crawlPages.crawlSessionId, sessionId))) as PageLite[]
   const usable = pages.filter(isCapturablePage)
   const home = usable.filter(isHomePage).sort((a, b) => (a.depth ?? 0) - (b.depth ?? 0))[0]
-  const inner = usable.filter((p) => !isHomePage(p) && isSamplePage(p))
-  const pick = [...inner].sort(() => Math.random() - 0.5).slice(0, session.screenshotRandomCount)
-  const urls = [...(session.screenshotHomepage && home ? [home.url] : []), ...pick.map((p) => p.url)]
+  // The pages the website was set up to always show come first (when inner pages were asked for at all); random ones fill what is left of the count.
+  const [site] = await db.select({ url: companyWebsites.url, paths: companyWebsites.samplePaths }).from(companyWebsites).where(eq(companyWebsites.id, session.companyWebsiteId)).limit(1)
+  const fixed: string[] = []
+  if (session.screenshotRandomCount > 0) {
+    for (const path of site?.paths ?? []) {
+      const inCrawl = usable.find((p) => !isHomePage(p) && pathOf(p.url) === pathKey(path))
+      if (inCrawl) fixed.push(inCrawl.url)
+      else if (site?.url) {
+        try {
+          fixed.push(new URL(path, site.url).href)
+        } catch {
+          /* an unusable address: skipped */
+        }
+      }
+    }
+  }
+  const inner = usable.filter((p) => !isHomePage(p) && isSamplePage(p) && !fixed.includes(p.url))
+  const pick = [...inner].sort(() => Math.random() - 0.5).slice(0, Math.max(0, session.screenshotRandomCount - fixed.length))
+  const urls = [...(session.screenshotHomepage && home ? [home.url] : []), ...fixed, ...pick.map((p) => p.url)]
 
   let taken = 0
   for (const url of urls) {

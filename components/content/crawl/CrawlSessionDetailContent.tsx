@@ -8,6 +8,7 @@ import { useEffect,useState } from 'react'
 
 import { getCrawlPages } from '@/app/actions/crawl'
 import DateDisplay from '@/components/common/DateDisplay'
+import CrawlBrokenImages from '@/components/content/crawl/CrawlBrokenImages'
 import CrawlGenerateModal from '@/components/content/crawl/CrawlGenerateModal'
 import CrawlSessionMaintenance from '@/components/content/crawl/CrawlSessionMaintenance'
 import CrawlSessionScreenshotLinks from '@/components/content/crawl/CrawlSessionScreenshotLinks'
@@ -1560,6 +1561,7 @@ export default function CrawlSessionDetailContent({ user: currentUser, crawlSess
       label: `Broken Links (${brokenLinks.length})`,
       children: (
         <div>
+          <CrawlBrokenImages images={crawlSession.broken_images ?? null} checked={crawlSession.images_checked ?? null} />
           <Flex justify="space-between" align="center" wrap gap={12} style={{ marginBottom: 12 }}>
             <Text type="secondary">
               Pages that failed or returned an error, and the pages that link to them. Fix the link on those pages, or restore the broken page.

@@ -246,6 +246,10 @@ export default function CrawlSchedulesModal({
                 </div>
               ),
             },
+            {
+              title: 'Report',
+              render: (_: unknown, r: Schedule) => (r.maintenanceTemplateKey ? <Tag color="blue">{templates.find((t) => t.key === r.maintenanceTemplateKey)?.name ?? r.maintenanceTemplateKey}</Tag> : <Text type="secondary">crawl only</Text>),
+            },
             { title: 'Next run', dataIndex: 'nextRunAt', render: (v: string | null) => (v ? <DateDisplay date={v} /> : '-') },
             {
               title: 'Last run',
