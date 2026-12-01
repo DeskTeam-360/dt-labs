@@ -12,6 +12,7 @@ export type BrokenImage = { url: string; status: number | null; error: string | 
 const MAX_IMAGES = 400
 const CONCURRENCY = 8
 const TIMEOUT_MS = 8000
+const TOTAL_BUDGET_MS = 90_000
 const PAGES_PER_IMAGE = 5
 
 /** Adds the addresses of the <img> tags of a page (lazy-load attributes too) to the list. */
@@ -70,16 +71,20 @@ export async function checkCrawlImages(sessionId: string, images: ImageUsers, si
 
   const broken: BrokenImage[] = []
   let next = 0
+  let looked = 0
+  // A slow site must not hold the crawl for long: after this the rest is left unchecked and the count shows how many were looked at.
+  const deadline = Date.now() + TOTAL_BUDGET_MS
   const worker = async () => {
-    while (next < urls.length) {
+    while (next < urls.length && Date.now() < deadline) {
       const url = urls[next++]
       const r = await probe(url)
+      looked++
       if (r.error !== null || (r.status !== null && r.status >= 400)) broken.push({ url, status: r.status, error: r.error, pages: [...(images.get(url) ?? [])] })
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, urls.length) }, worker))
 
   broken.sort((a, b) => b.pages.length - a.pages.length || a.url.localeCompare(b.url))
-  await db.update(crawlSessions).set({ brokenImages: broken.slice(0, 200), imagesChecked: urls.length }).where(eq(crawlSessions.id, sessionId))
-  return { checked: urls.length, broken: broken.length }
+  await db.update(crawlSessions).set({ brokenImages: broken.slice(0, 200), imagesChecked: looked }).where(eq(crawlSessions.id, sessionId))
+  return { checked: looked, broken: broken.length }
 }

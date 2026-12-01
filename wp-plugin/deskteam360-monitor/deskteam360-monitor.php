@@ -2,7 +2,7 @@
 /**
  * Plugin Name: DeskTeam360 Monitor
  * Description: Sends WordPress/PHP version, comments, Gravity Forms entry log and Wordfence log to an external endpoint, signed with a secret key (HMAC).
- * Version: 0.4.0
+ * Version: 0.4.1
  * Requires PHP: 7.4
  * Author: DeskTeam360
  *
@@ -63,7 +63,7 @@ final class DT360_Monitor {
 			'sent_at'     => gmdate( 'c' ),
 			'wp_version'  => $wp_version,
 			'php_version' => PHP_VERSION,
-			'plugin_version' => '0.4.0',
+			'plugin_version' => '0.4.1',
 			'updates'     => self::updates(),
 			'comments'    => self::comments(),
 			'gravityforms' => self::gravity_forms(),
@@ -149,16 +149,22 @@ final class DT360_Monitor {
 		}
 		$two_factor_plugin = class_exists( 'Two_Factor_Core' );
 		$logins_table      = self::find_wf_table( 'wfLogins' );
-		foreach ( get_users( array( 'role' => 'administrator', 'number' => 100 ) ) as $u ) {
+		$admin_users = get_users( array( 'role' => 'administrator', 'number' => 100 ) );
+		// One query for all administrators (not one per administrator), on the last 90 days only so a big login table stays cheap.
+		$last_logins = array();
+		if ( $logins_table && $admin_users ) {
+			$ids  = implode( ',', array_map( 'intval', wp_list_pluck( $admin_users, 'ID' ) ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT userID, MAX(ctime) AS t FROM `$logins_table` WHERE fail = 0 AND ctime >= %d AND userID IN ($ids) GROUP BY userID", time() - 90 * DAY_IN_SECONDS ), ARRAY_A );
+			foreach ( (array) $rows as $r ) {
+				$last_logins[ (int) $r['userID'] ] = (int) $r['t'];
+			}
+		}
+		foreach ( $admin_users as $u ) {
 			$two_factor = null;
 			if ( $wf2fa_table || $two_factor_plugin ) {
 				$two_factor = in_array( (int) $u->ID, $wf2fa_users, true ) || ( $two_factor_plugin && ! empty( get_user_meta( $u->ID, '_two_factor_enabled_providers', true ) ) );
 			}
-			$last_login = null;
-			if ( $logins_table ) {
-				$t          = $wpdb->get_var( $wpdb->prepare( "SELECT MAX(ctime) FROM `$logins_table` WHERE fail = 0 AND userID = %d", (int) $u->ID ) );
-				$last_login = $t ? gmdate( 'c', (int) $t ) : null;
-			}
+			$last_login = isset( $last_logins[ (int) $u->ID ] ) ? gmdate( 'c', $last_logins[ (int) $u->ID ] ) : null;
 			$admins[] = array(
 				'id'         => (int) $u->ID,
 				'login'      => $u->user_login,

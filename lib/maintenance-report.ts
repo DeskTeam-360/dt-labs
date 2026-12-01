@@ -145,6 +145,16 @@ async function crawlShots(sessionId: string) {
 }
 
 /** Fills every item that has a source and has not been changed by a person. Items whose data is missing stay empty. */
+/** The monitored WordPress site for an address. Only ids and addresses are read to find it; the heavy report JSON of just that one site is loaded after. */
+async function findWpSite(url: string) {
+  const light = await db.select({ id: wpSites.id, siteUrl: wpSites.siteUrl }).from(wpSites)
+  const key = siteMatchKey(url)
+  const hit = light.find((w) => siteMatchKey(w.siteUrl) === key)
+  if (!hit) return undefined
+  const [row] = await db.select().from(wpSites).where(eq(wpSites.id, hit.id)).limit(1)
+  return row
+}
+
 export async function fillAutoItems(reportId: string): Promise<void> {
   const [report] = await db.select().from(maintenanceReports).where(eq(maintenanceReports.id, reportId)).limit(1)
   if (!report) return
@@ -170,8 +180,7 @@ export async function fillAutoItems(reportId: string): Promise<void> {
   if (todo.length === 0) return
 
   // The monitored WordPress site for this address, if there is one.
-  const wpRows = await db.select().from(wpSites)
-  const wp = wpRows.find((w) => siteMatchKey(w.siteUrl) === siteMatchKey(website.url))
+  const wp = await findWpSite(website.url)
   const crawl = await reportCrawl(report, website.id)
   // What the site reported when the crawl was checked; reports made before that, or crawls never checked, use the latest data.
   const snap = (crawl?.session.wpSnapshot as { facts?: ReturnType<typeof evaluateWpSite>['facts'] } | null | undefined)?.facts ?? null
@@ -418,8 +427,7 @@ export async function loadMaintenanceReport(reportId: string) {
   const [tpl] = await db.select().from(maintenanceTemplates).where(eq(maintenanceTemplates.key, report.templateKey)).limit(1)
   const branding = resolveBranding(tpl ?? { name: report.templateName })
   const [dev] = report.developerId ? await db.select({ first: users.firstName, last: users.lastName, email: users.email }).from(users).where(eq(users.id, report.developerId)).limit(1) : []
-  const wpRows = website ? await db.select().from(wpSites) : []
-  const wp = website ? wpRows.find((w) => siteMatchKey(w.siteUrl) === siteMatchKey(website.url)) : undefined
+  const wp = website ? await findWpSite(website.url) : undefined
   const items = await db.select().from(maintenanceReportItems).where(eq(maintenanceReportItems.reportId, reportId)).orderBy(maintenanceReportItems.pos)
   const [bound] = report.crawlSessionId ? await db.select({ snap: crawlSessions.wpSnapshot, snapAt: crawlSessions.wpSnapshotAt }).from(crawlSessions).where(eq(crawlSessions.id, report.crawlSessionId)).limit(1) : []
   const snapFacts = (bound?.snap as { facts?: { wp_version?: string | null; php_version?: string | null } } | null | undefined)?.facts ?? null
