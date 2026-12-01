@@ -5,6 +5,7 @@
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 
+import { loadCategoriesByCompany } from '@/lib/company-categories'
 import { customerCanAccessTicket } from '@/lib/customer-ticket-access'
 import { db } from '@/lib/db'
 import {
@@ -227,6 +228,9 @@ export async function getTicketDetail(ticketId: number, options?: TicketDetailOp
 
   if (!ticketRow?.ticket) return null
 
+  // Company categories (badges) are for staff only.
+  const companyCategoriesOfTicket = !isCustomerPortalView(options) && ticketRow.company ? await loadCategoriesByCompany([ticketRow.company.id]) : new Map<string, never[]>()
+
   const t = ticketRow.ticket
   if (options?.customerPortal) {
     const { userId, companyIds } = options.customerPortal
@@ -417,6 +421,8 @@ export async function getTicketDetail(ticketId: number, options?: TicketDetailOp
           name: ticketRow.company.name,
           color: ticketRow.company.color,
           email: ticketRow.company.email,
+          // Company categories (badges) are for staff only.
+          ...(isCustomerPortalView(options) ? {} : { categories: companyCategoriesOfTicket.get(ticketRow.company.id) ?? [] }),
         }
       : null,
     assignees: assigneesRows.map((r) => ({

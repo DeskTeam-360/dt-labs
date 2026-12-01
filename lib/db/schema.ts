@@ -1425,3 +1425,25 @@ export const accessibilityScans = pgTable(
   },
   (t) => [index('accessibility_scans_site_idx').on(t.websiteId, t.url, t.scannedAt)]
 )
+
+/** A label for companies: title, a sign of up to three letters shown as a badge, and a colour (migration 113). */
+export const companyCategories = pgTable('company_categories', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: varchar('title', { length: 100 }).notNull(),
+  specialSign: varchar('special_sign', { length: 3 }).notNull(),
+  color: varchar('color', { length: 20 }).notNull().default('#1677ff'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+})
+
+/** Which categories a company has (a company can have several). */
+export const companyCategoryLinks = pgTable(
+  'company_category_links',
+  {
+    companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
+    categoryId: uuid('category_id').notNull().references(() => companyCategories.id, { onDelete: 'cascade' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.companyId, t.categoryId] }), index('company_category_links_category_idx').on(t.categoryId)]
+)

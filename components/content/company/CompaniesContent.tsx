@@ -7,11 +7,14 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo,useState } from 'react'
 
 import AppTable from '@/components/common/AppTable'
+import CompanyCategoryBadges from '@/components/common/CompanyCategoryBadges'
+import CompanyCategorySelect from '@/components/common/CompanyCategorySelect'
 import DateDisplay from '@/components/common/DateDisplay'
 import { tagPreviewFillHex } from '@/components/common/KanbanTagPreview'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
 import { APP_TABLE_PAGE_SIZE_OPTIONS, appTableShowTotal } from '@/lib/app-table'
+import type { CompanyCategoryBadge } from '@/lib/company-categories'
 import { formatHours } from '@/lib/format-duration'
 import { kanbanTagStyle } from '@/lib/kanban-tag-chip-style'
 
@@ -46,6 +49,8 @@ interface CompanyRecord {
   active_time?: number
   display_order?: number | null
   is_customer?: boolean
+  category_ids?: string[]
+  categories?: CompanyCategoryBadge[]
   created_at: string
   updated_at: string
   last_ticket_updated_at?: string | null
@@ -201,6 +206,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
       display_order: undefined,
       is_customer: false,
       is_active: true,
+      category_ids: [],
     })
     setModalVisible(true)
   }
@@ -218,6 +224,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
       display_order: record.display_order ?? undefined,
       is_customer: record.is_customer ?? false,
       is_active: record.is_active ?? true,
+      category_ids: record.category_ids ?? [],
     })
     setModalVisible(true)
   }
@@ -243,6 +250,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
     display_order?: number | null
     is_customer?: boolean
     is_active?: boolean
+    category_ids?: string[]
   }) => {
     const staffPayload = {
       active_team_id: values.active_team_id ?? null,
@@ -251,6 +259,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
       display_order: values.display_order ?? null,
       is_customer: values.is_customer === true,
       is_active: values.is_active !== false,
+      category_ids: values.category_ids ?? [],
     }
     setSaving(true)
     try {
@@ -305,6 +314,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
         <Space size={6}>
           <Tag style={kanbanTagStyle({ fillHex: tagPreviewFillHex(record.color) })}>{name}</Tag>
           {record.is_active === false ? <Tag color="red">Inactive</Tag> : null}
+          <CompanyCategoryBadges categories={record.categories} />
         </Space>
       ),
     },
@@ -617,7 +627,12 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
                     <Switch checkedChildren="Yes" unCheckedChildren="No" />
                   </Form.Item>
                 </Col>
-<Col xs={24} sm={8}>
+<Col xs={24}>
+                  <Form.Item name="category_ids" label="Categories" tooltip="Badges shown next to the company in tickets, to staff only. A company can have several.">
+                    <CompanyCategorySelect />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={8}>
                   <Form.Item name="color" label="Color (hex)" initialValue="#000000">
                     <ColorPickerWithInput />
                   </Form.Item>

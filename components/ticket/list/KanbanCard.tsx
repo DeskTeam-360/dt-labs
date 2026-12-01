@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
 
 import type { TicketTrackerStat } from '@/app/api/tickets/ticket-time-stats/route'
+import CompanyCategoryBadges from '@/components/common/CompanyCategoryBadges'
 import DateDisplay from '@/components/common/DateDisplay'
 import { formatDuration } from '@/lib/format-duration'
 import { KANBAN_SEMANTIC_BLUE, KANBAN_SEMANTIC_GREEN, kanbanTagStyle } from '@/lib/kanban-tag-chip-style'
@@ -169,6 +170,7 @@ export default function KanbanCard({
                 }
               >
                 {ticket.company.name}
+                <CompanyCategoryBadges categories={ticket.company.categories} />
               </Tag>
             )}
             {ticket.tags &&

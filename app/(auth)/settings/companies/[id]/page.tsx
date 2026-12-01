@@ -16,7 +16,7 @@ export default async function SettingsCompanyDetailPage({
 
   const { id } = await params
 
-  const companyData = await getCompanyDetail(id)
+  const companyData = await getCompanyDetail(id, { staff: ((session.user as { role?: string }).role ?? '').toLowerCase() !== 'customer' })
   if (!companyData) {
     redirect('/settings/companies')
   }

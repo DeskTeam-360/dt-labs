@@ -19,6 +19,7 @@ import {
   RobotOutlined,
   SettingOutlined,
   TagOutlined,
+  TagsOutlined,
   TeamOutlined,
   ThunderboltOutlined,
   ToolOutlined,
@@ -300,6 +301,16 @@ export default function SettingsContent({ user: currentUser }: SettingsContentPr
                       description="Every website with its last report and crawl, and which ones are due"
                       href="/maintenance-reports"
                       icon={<FileTextOutlined />}
+                    />
+                  </Col>
+                )}
+                {['admin', 'operations'].includes((role ?? '').toLowerCase()) && (
+                  <Col xs={24} sm={12} md={8}>
+                    <HubTile
+                      title="Company Categories"
+                      description="Short signs on a colour that show as badges next to a company in tickets (staff only)"
+                      href="/settings/company-categories"
+                      icon={<TagsOutlined />}
                     />
                   </Col>
                 )}

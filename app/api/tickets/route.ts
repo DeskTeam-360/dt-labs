@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
 import { isAdmin } from '@/lib/auth-utils'
+import { loadCategoriesByCompany } from '@/lib/company-categories'
 import { getCustomerCompanyIds } from '@/lib/customer-company'
 import { customerTicketsAccessCondition } from '@/lib/customer-ticket-access'
 import { db } from '@/lib/db'
@@ -405,6 +406,9 @@ export async function GET(request: Request) {
     ? new Map<number, string>()
     : await getLastActivity(ticketsRows.map((r) => ({ id: r.ticket.id, createdAt: r.ticket.createdAt })))
 
+  // Company categories (badges) are for staff only.
+  const categoriesByCompany = isCustomerViewer ? new Map<string, never[]>() : await loadCategoriesByCompany(ticketsRows.map((r) => r.company?.id).filter((x): x is string => !!x))
+
   const result = ticketsRows.map((r) => {
     const t = r.ticket
     const cl = checklistByTicket[t.id] || { completed: 0, total: 0, items: [] }
@@ -444,7 +448,7 @@ export async function GET(request: Request) {
       team: r.team ? { id: r.team.id, name: r.team.name } : null,
       type: r.type ? { id: r.type.id, title: r.type.title, slug: r.type.slug, color: r.type.color } : null,
       company: r.company
-        ? { id: r.company.id, name: r.company.name, color: r.company.color, email: r.company.email, display_order: r.company.displayOrder ?? null }
+        ? { id: r.company.id, name: r.company.name, color: r.company.color, email: r.company.email, display_order: r.company.displayOrder ?? null, ...(isCustomerViewer ? {} : { categories: categoriesByCompany.get(r.company.id) ?? [] }) }
         : null,
       creator_name: creatorName,
       by_label: creatorName || companyName,

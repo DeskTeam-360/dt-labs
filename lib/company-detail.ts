@@ -4,6 +4,7 @@
  */
 import { eq, inArray } from 'drizzle-orm'
 
+import { loadCategoriesByCompany } from '@/lib/company-categories'
 import { db } from '@/lib/db'
 import {
   companies,
@@ -15,7 +16,8 @@ import {
   users,
 } from '@/lib/db'
 
-export async function getCompanyDetail(id: string) {
+/** `staff` adds the company's categories (category_ids); a customer never gets them. */
+export async function getCompanyDetail(id: string, opts: { staff?: boolean } = {}) {
   const [companyRow] = await db.select().from(companies).where(eq(companies.id, id)).limit(1)
 
   if (!companyRow) return null
@@ -111,6 +113,8 @@ export async function getCompanyDetail(id: string) {
     }
   }
 
+  const categoriesOfCompany: Awaited<ReturnType<typeof loadCategoriesByCompany>> = opts.staff ? await loadCategoriesByCompany([id]) : new Map()
+
   return {
     id: company.id,
     name: company.name,
@@ -124,6 +128,7 @@ export async function getCompanyDetail(id: string) {
     active_time: company.activeTime ?? 0,
     is_customer: company.isCustomer ?? false,
     freshdesk_id: company.freshdeskId ?? null,
+    ...(opts.staff ? { category_ids: (categoriesOfCompany.get(id) ?? []).map((c) => c.id) } : {}),
     created_at: company.createdAt ? new Date(company.createdAt).toISOString() : '',
     updated_at: company.updatedAt ? new Date(company.updatedAt).toISOString() : '',
     company_users: companyUsersList,

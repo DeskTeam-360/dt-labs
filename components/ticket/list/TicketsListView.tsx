@@ -25,6 +25,7 @@ import { useRouter } from 'next/navigation'
 import type { Key } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import CompanyCategoryBadges from '@/components/common/CompanyCategoryBadges'
 import { KANBAN_SEMANTIC_BLUE, kanbanTagStyle } from '@/lib/kanban-tag-chip-style'
 import { isClosedLikeTicketStatus } from '@/lib/ticket-status-workflow'
 
@@ -253,11 +254,14 @@ export default function TicketsListView({
       title: 'Company', dataIndex: ['company', 'name'], key: 'company', ellipsis: true,
       render: (_: unknown, record: TicketRecord) =>
         record.company ? (
-          <span
-            style={{ color: onFilterByCompany ? '#1677ff' : undefined, cursor: onFilterByCompany ? 'pointer' : undefined, textDecoration: onFilterByCompany ? 'underline' : undefined }}
-            title={onFilterByCompany ? 'Filter by this company' : undefined}
-            onClick={onFilterByCompany ? (e) => { e.stopPropagation(); onFilterByCompany(record.company!.id) } : undefined}
-          >{record.company.name}</span>
+          <>
+            <span
+              style={{ color: onFilterByCompany ? '#1677ff' : undefined, cursor: onFilterByCompany ? 'pointer' : undefined, textDecoration: onFilterByCompany ? 'underline' : undefined }}
+              title={onFilterByCompany ? 'Filter by this company' : undefined}
+              onClick={onFilterByCompany ? (e) => { e.stopPropagation(); onFilterByCompany(record.company!.id) } : undefined}
+            >{record.company.name}</span>
+            <CompanyCategoryBadges categories={record.company.categories} />
+          </>
         ) : '—',
     },
     priority: {

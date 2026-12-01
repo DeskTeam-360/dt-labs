@@ -17,6 +17,7 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useRouter } from 'next/navigation'
 import { useEffect,useState } from 'react'
 
+import CompanyCategorySelect from '@/components/common/CompanyCategorySelect'
 import {
   TabCompanyLog,
   TabInfo,
@@ -205,6 +206,7 @@ export default function CompanyDetailContent({
       active_manager_id: companyData.active_manager_id || undefined,
       active_time: companyData.active_time ?? 0,
       is_customer: companyData.is_customer ?? false,
+      category_ids: (companyData as { category_ids?: string[] }).category_ids ?? [],
     })
     setCompanyEditModalOpen(true)
   }
@@ -241,6 +243,7 @@ export default function CompanyDetailContent({
             active_manager_id: values.active_manager_id ?? null,
             active_time: values.active_time ?? 0,
             is_customer: values.is_customer === true,
+            category_ids: values.category_ids ?? [],
           }),
         })
       }
@@ -668,6 +671,11 @@ export default function CompanyDetailContent({
                           <Switch checkedChildren="Yes" unCheckedChildren="No" />
                         </Form.Item>
                       </Col> */}
+                      <Col xs={24}>
+                        <Form.Item name="category_ids" label="Categories" tooltip="Badges shown next to the company in tickets, to staff only. A company can have several.">
+                          <CompanyCategorySelect />
+                        </Form.Item>
+                      </Col>
                     </Row>
                   </>
                 )}

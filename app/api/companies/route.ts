@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNotNull, max } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
+import { loadCategoriesByCompany, setCompanyCategories } from '@/lib/company-categories'
 import { companies, companyUsers, db, teams, tickets, users } from '@/lib/db'
 import { revalidateTicketsLookupCatalog } from '@/lib/tickets-lookup-catalog-cache'
 import { upsertCompanyUserMembership } from '@/lib/upsert-company-user-membership'
@@ -50,6 +51,9 @@ export async function GET(request: Request) {
       .groupBy(tickets.companyId),
   ])
   const companyIds = rows.map((r) => r.id)
+  // Categories are for staff only.
+  const viewerRole = ((session.user as { role?: string }).role ?? '').toLowerCase()
+  const categoriesByCompany = viewerRole === 'customer' ? new Map<string, never[]>() : await loadCategoriesByCompany(companyIds)
   const leaderByCompany = new Map<string, string>()
   if (companyIds.length > 0) {
     const leaders = await db
@@ -108,6 +112,8 @@ export async function GET(request: Request) {
     active_time: r.activeTime ?? 0,
     display_order: r.displayOrder ?? null,
     is_customer: r.isCustomer ?? false,
+    categories: categoriesByCompany.get(r.id) ?? [],
+    category_ids: (categoriesByCompany.get(r.id) ?? []).map((c) => c.id),
     created_at: r.createdAt ? new Date(r.createdAt).toISOString() : '',
     updated_at: r.updatedAt ? new Date(r.updatedAt).toISOString() : '',
     last_ticket_updated_at: lastTicketByCompany.get(r.id) ?? null,
@@ -204,6 +210,8 @@ export async function POST(request: Request) {
       companyRole: 'company_admin',
     })
   }
+
+  if (body.category_ids !== undefined) await setCompanyCategories(row.id, body.category_ids)
 
   revalidateTicketsLookupCatalog()
   return NextResponse.json(

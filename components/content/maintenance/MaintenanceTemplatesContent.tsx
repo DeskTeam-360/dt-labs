@@ -25,6 +25,9 @@ type Tpl = {
   color_primary: string
   color_section: string
 }
+/** Section, item, status options, automatic source, and the buttons. The last column is fixed so the header lines up with every row. */
+const CHECKLIST_GRID = 'minmax(160px,1.2fr) minmax(240px,2.4fr) minmax(200px,1.6fr) minmax(180px,1fr) 112px'
+
 type EditItem = { section: string; label: string; options: string; source: string | null }
 
 /** An image field: a web address or a file sent to the storage. */
@@ -295,8 +298,15 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
                       Items with the same section name are grouped under it, in the order shown. Status options are separated by commas; the first one is the good outcome, the others count as a problem.
                       An automatic source fills the item by itself; leave it empty for a manual check.
                     </Text>
+                    <div style={{ display: 'grid', gridTemplateColumns: CHECKLIST_GRID, gap: 8, alignItems: 'end', padding: '4px 0 6px', borderBottom: '1px solid var(--ant-color-border-secondary, #f0f0f0)' }}>
+                      <Text strong style={{ fontSize: 12 }}>Section</Text>
+                      <Text strong style={{ fontSize: 12 }}>Item</Text>
+                      <Text strong style={{ fontSize: 12 }}>Status options <Text type="secondary" style={{ fontWeight: 400 }}>(first = good)</Text></Text>
+                      <Text strong style={{ fontSize: 12 }}>Automatic source</Text>
+                      <Text strong style={{ fontSize: 12 }}>Order / remove</Text>
+                    </div>
                     {items.map((it, i) => (
-                      <div key={i} style={{ display: 'grid', gridTemplateColumns: 'minmax(160px,1.2fr) minmax(240px,2.4fr) minmax(200px,1.6fr) minmax(180px,1fr) auto', gap: 8, alignItems: 'center' }}>
+                      <div key={i} style={{ display: 'grid', gridTemplateColumns: CHECKLIST_GRID, gap: 8, alignItems: 'center' }}>
                         <Input placeholder="Section" value={it.section} onChange={(e) => setItem(i, { section: e.target.value })} />
                         <Input placeholder="Item" value={it.label} onChange={(e) => setItem(i, { label: e.target.value })} />
                         <Input placeholder="Done, Problem found" value={it.options} onChange={(e) => setItem(i, { options: e.target.value })} />

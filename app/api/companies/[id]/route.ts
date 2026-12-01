@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
 import { canEditCompanies } from '@/lib/auth-utils'
+import { setCompanyCategories } from '@/lib/company-categories'
 import { getCompanyDetail } from '@/lib/company-detail'
 import { customerOwnsCompany, isCompanyPortalAdmin, userBelongsToCompany } from '@/lib/customer-company'
 import { companies, companyUsers, db, teams, users } from '@/lib/db'
@@ -38,7 +39,7 @@ export async function GET(
     if (!ok) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const companyData = await getCompanyDetail(id)
+  const companyData = await getCompanyDetail(id, { staff: role !== 'customer' })
   if (!companyData) {
     return NextResponse.json({ error: 'Company not found' }, { status: 404 })
   }
@@ -179,6 +180,9 @@ export async function PUT(
     .from(companyUsers)
     .where(and(eq(companyUsers.companyId, id), eq(companyUsers.companyRole, 'company_admin')))
     .limit(1)
+
+  // Categories are staff-only; a customer's portal admin cannot give their own company a badge.
+  if (!isCustomer && body.category_ids !== undefined) await setCompanyCategories(id, body.category_ids)
 
   revalidateTicketsLookupCatalog()
   return NextResponse.json({

@@ -43,6 +43,7 @@ import {
   Typography,
 } from 'antd'
 
+import CompanyCategoryBadges from '@/components/common/CompanyCategoryBadges'
 import AssigneeSuggestions from '@/components/skills/AssigneeSuggestions'
 import TicketSkillsField from '@/components/skills/TicketSkillsField'
 import SplitCommentButton from '@/components/ticket/detail/SplitCommentButton'
@@ -577,6 +578,7 @@ export default function TabGeneral({
                                   {ticketData.company?.name ||
                                     companyOptions.find((c) => c.id === ticketData.company_id)?.name ||
                                     '—'}
+                                  <CompanyCategoryBadges categories={(ticketData.company as { categories?: { id: string; title: string; sign: string; color: string }[] } | null | undefined)?.categories} />
                                 </Text>
                               )}
                               <Text
