@@ -1,7 +1,7 @@
 'use client'
 
-import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined, SaveOutlined, SearchOutlined, UploadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Col, Flex, Input, Layout, Menu, message, Modal, Popconfirm, Radio, Row, Select, Space, Spin, Switch, Tag, Typography, Upload } from 'antd'
+import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined, SaveOutlined, UploadOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Flex, Input, Layout, message, Modal, Popconfirm, Radio, Select, Space, Spin, Switch, Typography, Upload } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 
 import { SpaNavLink } from '@/components/common/SpaNavLink'
@@ -78,8 +78,6 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
   const [creating, setCreating] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
   const [newMode, setNewMode] = useState<'empty' | 'copy'>('empty')
-  const [search, setSearch] = useState('')
-  const shownList = list.filter((t) => t.name.toLowerCase().includes(search.trim().toLowerCase()))
 
   const loadList = useCallback(async () => {
     const res = await fetch('/api/maintenance-templates?all=1', { credentials: 'include' })
@@ -220,34 +218,21 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
               <Text type="secondary">The checklist and the header and footer of the website maintenance reports. Changes apply to new reports; items of a report that was already made stay as they were.</Text>
             </div>
 
-            <Row gutter={[16, 16]} align="top">
-              <Col xs={24} lg={7} xl={6}>
-                <Card size="small" title={`Templates (${list.length})`} extra={<Button type="primary" size="small" icon={<PlusOutlined />} onClick={() => setNewOpen(true)}>New</Button>} style={{ position: 'sticky', top: 16 }}>
-                  <Space orientation="vertical" size={8} style={{ width: '100%' }}>
-                    {list.length > 5 ? <Input allowClear prefix={<SearchOutlined />} placeholder="Search templates" value={search} onChange={(e) => setSearch(e.target.value)} /> : null}
-                    <Menu
-                      mode="inline"
-                      selectedKeys={selected ? [selected] : []}
-                      onClick={(e) => choose(e.key)}
-                      style={{ border: 0, maxHeight: '60vh', overflowY: 'auto' }}
-                      items={shownList.map((t) => ({
-                        key: t.id,
-                        label: (
-                          <Flex justify="space-between" align="center" gap={8}>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.name}</span>
-                            <Space size={4}>
-                              {!t.is_active ? <Tag style={{ margin: 0 }}>Hidden</Tag> : null}
-                              <Tag color={t.item_count ? 'blue' : 'default'} style={{ margin: 0 }}>{t.item_count}</Tag>
-                            </Space>
-                          </Flex>
-                        ),
-                      }))}
-                    />
-                    {shownList.length === 0 ? <Text type="secondary">No template matches.</Text> : null}
-                  </Space>
-                </Card>
-              </Col>
-              <Col xs={24} lg={17} xl={18}>
+            <Flex gap={8} align="center" wrap>
+              <Text strong>Template</Text>
+              <Select
+                showSearch
+                optionFilterProp="label"
+                style={{ width: 'min(100%, 460px)' }}
+                value={selected ?? undefined}
+                placeholder={list.length === 0 ? 'No template yet' : 'Choose a template'}
+                onChange={(id) => choose(id)}
+                options={list.map((t) => ({ value: t.id, label: `${t.name}${t.is_active ? '' : ' (hidden)'} · ${t.item_count} items`, key: t.id }))}
+              />
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOpen(true)}>New</Button>
+              <Text type="secondary">{list.length} template{list.length === 1 ? '' : 's'}</Text>
+            </Flex>
+
             {loading ? (
               <Spin />
             ) : !tpl ? (
@@ -337,8 +322,6 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
                 </Space>
               </Space>
             )}
-              </Col>
-            </Row>
 
             <Modal
               title="New template"
