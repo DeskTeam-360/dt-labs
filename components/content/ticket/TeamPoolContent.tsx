@@ -8,6 +8,7 @@ import relativeTime from 'dayjs/plugin/relativeTime'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 import type { TicketTrackerStat } from '@/app/api/tickets/ticket-time-stats/route'
+import CompanyCategoryBadges from '@/components/common/CompanyCategoryBadges'
 import { SpaNavLink } from '@/components/common/SpaNavLink'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
@@ -223,7 +224,12 @@ function TicketCard({ t, stat, hint, highlight }: { t: TicketRecord; stat?: Tick
           <Text strong style={{ marginTop: 4, lineHeight: 1.3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
             {t.title}
           </Text>
-          {t.company?.name ? <Text type="secondary" style={{ fontSize: 12 }}>{t.company.name}</Text> : null}
+          {t.company?.name ? (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              {t.company.name}
+              <CompanyCategoryBadges categories={t.company.categories} />
+            </Text>
+          ) : null}
           {hint ? <div style={{ marginTop: 6 }}>{hint}</div> : null}
         </div>
       </a>

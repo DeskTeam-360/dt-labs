@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 
 import type { CompanyTimeStat } from '@/app/api/tickets/company-time-stats/route'
 import type { TicketTrackerStat } from '@/app/api/tickets/ticket-time-stats/route'
+import CompanyCategoryBadges from '@/components/common/CompanyCategoryBadges'
 import { formatDuration } from '@/lib/format-duration'
 
 import type { StatusColumn, TicketRecord } from './types'
@@ -16,6 +17,8 @@ import { DEFAULT_ALL_STATUS_COLUMNS, sortTickets, TICKETS_LIST_SORT_BY, TICKETS_
 interface RoundRobinRow {
   key: string
   companyName: string
+  /** The company's category badges (staff only; the API sends none to customers). */
+  categories?: { id: string; title: string; sign: string; color: string }[]
   company: string
   tickets: TicketRecord[]
 }
@@ -125,6 +128,7 @@ export default function TicketsRoundRobinView({
                 </span>
               )}
             </Typography.Text>
+            <CompanyCategoryBadges categories={row.categories} />
             {stat && (
               <div style={{ fontSize: 11, color: 'var(--ant-color-text-secondary, #8c8c8c)', marginTop: 2 }}>
                 <div>Spend in a day: {fmtSeconds(stat.today_seconds)}</div>
@@ -248,6 +252,7 @@ export default function TicketsRoundRobinView({
     return {
       key: String(cid),
       companyName,
+      categories: first?.company?.categories,
       company: String(cid),
       tickets: companyTickets,
     }
