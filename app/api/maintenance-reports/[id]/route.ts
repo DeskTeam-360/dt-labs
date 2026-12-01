@@ -3,10 +3,12 @@ import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
 import { crawlSessions, db, maintenanceReportItems, maintenanceReports } from '@/lib/db'
-import { fillAutoItems, loadMaintenanceReport, newShareToken } from '@/lib/maintenance-report'
+import { captureAfterUpdate, fillAutoItems, loadMaintenanceReport, newShareToken } from '@/lib/maintenance-report'
 import { NEED_CHECK } from '@/lib/maintenance-sources'
 
 export const dynamic = 'force-dynamic'
+// Measuring PageSpeed (Google) takes up to a minute or two; the automatic checks wait for it.
+export const maxDuration = 180
 
 type Ctx = { params: Promise<{ id: string }> }
 
@@ -32,6 +34,7 @@ const out = (d: NonNullable<Awaited<ReturnType<typeof loadMaintenanceReport>>>) 
   },
   crawls: d.crawls,
   wp: d.wp,
+  comparison: d.comparison,
   header: d.header,
   branding: d.branding,
   items: d.items.map((i) => ({
@@ -147,6 +150,14 @@ export async function PATCH(request: Request, ctx: Ctx) {
   if (Object.keys(set).length > 0) await db.update(maintenanceReports).set(set).where(eq(maintenanceReports.id, id))
 
   if (b.action === 'refresh' || recheck) await fillAutoItems(id)
+
+  // Pictures of the same pages once the updates are done, to show next to the ones the crawl took (draft only).
+  if (b.action === 'capture_after') {
+    if (report.status === 'final') return NextResponse.json({ error: 'Reopen the report to take new pictures' }, { status: 400 })
+    const r = await captureAfterUpdate(id, s.userId as string)
+    if (r.error) return NextResponse.json({ error: r.error }, { status: 400 })
+    if (r.taken === 0) return NextResponse.json({ error: 'No picture could be taken. Try again in a minute.' }, { status: 502 })
+  }
 
   const d = await loadMaintenanceReport(id)
   return NextResponse.json(d ? out(d) : { ok: true })

@@ -1388,3 +1388,40 @@ export const wpSiteAlarms = pgTable(
   },
   (t) => [index('wp_site_alarms_site_idx').on(t.siteId, t.openedAt)]
 )
+
+/** Google PageSpeed (Lighthouse) score of a website's address, one row per measurement and device (migration 111). */
+export const pagespeedResults = pgTable(
+  'pagespeed_results',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    websiteId: uuid('website_id').notNull().references(() => companyWebsites.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    strategy: varchar('strategy', { length: 10 }).notNull(),
+    score: integer('score').notNull(),
+    lcpMs: integer('lcp_ms'),
+    /** Cumulative layout shift times 1000 (0.025 is saved as 25). */
+    clsMilli: integer('cls_milli'),
+    tbtMs: integer('tbt_ms'),
+    fcpMs: integer('fcp_ms'),
+    measuredAt: ts('measured_at').notNull().defaultNow(),
+  },
+  (t) => [index('pagespeed_results_site_idx').on(t.websiteId, t.strategy, t.measuredAt)]
+)
+
+/** The accessibility scan (axe-core, WCAG 2.0 and 2.1 A and AA) of one page of a website, one row per scan (migration 112). */
+export const accessibilityScans = pgTable(
+  'accessibility_scans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    websiteId: uuid('website_id').notNull().references(() => companyWebsites.id, { onDelete: 'cascade' }),
+    url: text('url').notNull(),
+    /** [{ id, impact, help, nodes }] */
+    violations: jsonb('violations').$type<{ id: string; impact: 'critical' | 'serious' | 'moderate' | 'minor' | null; help: string; nodes: number }[]>().notNull().default([]),
+    critical: integer('critical').notNull().default(0),
+    serious: integer('serious').notNull().default(0),
+    moderate: integer('moderate').notNull().default(0),
+    minor: integer('minor').notNull().default(0),
+    scannedAt: ts('scanned_at').notNull().defaultNow(),
+  },
+  (t) => [index('accessibility_scans_site_idx').on(t.websiteId, t.url, t.scannedAt)]
+)

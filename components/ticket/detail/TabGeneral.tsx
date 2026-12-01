@@ -307,6 +307,13 @@ interface TabGeneralProps {
   onTicketDescriptionEditingCancel?: () => void
   onTicketDescriptionSave?: () => void | Promise<void>
   ticketDescriptionSaving?: boolean
+  /** Attachments while the description is edited: files added (saved with the description), existing ones marked to be removed. */
+  ticketDescriptionNewAttachments?: { url: string; file_name: string; file_path: string }[]
+  ticketDescriptionDeletedIds?: string[]
+  onTicketDescriptionFilesSelected?: (files: File[]) => void | Promise<void>
+  onTicketDescriptionRemoveNew?: (index: number) => void
+  onTicketDescriptionToggleDelete?: (attachmentId: string) => void
+  ticketDescriptionUploading?: boolean
   onApplyAiSummaryToDescription?: (html: string) => Promise<void>
   currentUserRole?: string | null
   /** Hide AI summary buttons when AI is not configured in settings */
@@ -378,6 +385,12 @@ export default function TabGeneral({
   ticketDescriptionDraft = '',
   onTicketDescriptionDraftChange,
   ticketDescriptionEditing = false,
+  ticketDescriptionNewAttachments = [],
+  ticketDescriptionDeletedIds = [],
+  onTicketDescriptionFilesSelected,
+  onTicketDescriptionRemoveNew,
+  onTicketDescriptionToggleDelete,
+  ticketDescriptionUploading = false,
   onTicketDescriptionEditingStart,
   onTicketDescriptionEditingCancel,
   onTicketDescriptionSave,
@@ -632,6 +645,46 @@ export default function TabGeneral({
                               height="220px"
                               autoFocus
                             />
+                            {onTicketDescriptionFilesSelected ? (
+                              <Flex vertical gap={6}>
+                                {ticketAttachments.map((att) => {
+                                  const removed = ticketDescriptionDeletedIds.includes(att.id)
+                                  return (
+                                    <Flex key={att.id} align="center" gap={8}>
+                                      <PaperClipOutlined />
+                                      <span style={{ textDecoration: removed ? 'line-through' : undefined, opacity: removed ? 0.5 : 1 }}>{att.file_name}</span>
+                                      <Button size="small" type="link" danger={!removed} onClick={() => onTicketDescriptionToggleDelete?.(att.id)}>
+                                        {removed ? 'Undo' : 'Remove'}
+                                      </Button>
+                                    </Flex>
+                                  )
+                                })}
+                                {ticketDescriptionNewAttachments.map((att, idx) => (
+                                  <Flex key={`${att.file_path}-${idx}`} align="center" gap={8}>
+                                    <PaperClipOutlined />
+                                    <span>{att.file_name}</span>
+                                    <Text type="secondary" style={{ fontSize: 12 }}>(will be added when you save)</Text>
+                                    <Button size="small" type="link" danger onClick={() => onTicketDescriptionRemoveNew?.(idx)}>Remove</Button>
+                                  </Flex>
+                                ))}
+                                <div>
+                                  <input
+                                    type="file"
+                                    multiple
+                                    hidden
+                                    id="edit-description-files"
+                                    onChange={(e) => {
+                                      const files = e.target.files ? Array.from(e.target.files) : []
+                                      e.target.value = ''
+                                      void onTicketDescriptionFilesSelected(files)
+                                    }}
+                                  />
+                                  <Button icon={<PaperClipOutlined />} loading={ticketDescriptionUploading} onClick={() => document.getElementById('edit-description-files')?.click()}>
+                                    Attach files
+                                  </Button>
+                                </div>
+                              </Flex>
+                            ) : null}
                             <Flex gap={8} wrap="wrap">
                               <Button
                                 type="primary"
@@ -649,7 +702,7 @@ export default function TabGeneral({
                             <OriginalDescriptionCollapse ticketData={ticketData} />
                           </>
                         )}
-                        {ticketAttachments.length > 0 && (
+                        {ticketAttachments.length > 0 && !(ticketDescriptionEditing && onTicketDescriptionFilesSelected) && (
                           <Flex gap={8} wrap="wrap" style={{ marginTop: 8 }}>
                             {ticketAttachments.map((att) => (
                               <a key={att.id} href={attachmentDownloadHref(att.file_url, att.file_name)} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>

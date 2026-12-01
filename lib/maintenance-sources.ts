@@ -6,6 +6,8 @@ export const MAINTENANCE_SOURCES: { value: string; label: string }[] = [
   { value: 'malware', label: 'Malware (Wordfence)' },
   { value: 'broken_links', label: 'Broken links (latest crawl)' },
   { value: 'broken_images', label: 'Broken images (latest crawl)' },
+  { value: 'ada_basic', label: 'Basic accessibility scan, ADA/WCAG (axe-core)' },
+  { value: 'pagespeed', label: 'PageSpeed score, mobile and desktop (Google)' },
   { value: 'email_auth', label: 'Email sender records: SPF, DKIM, DMARC (DNS)' },
   { value: 'admin_review', label: 'Administrators and 2FA (WordPress Monitor)' },
   { value: 'update_log', label: 'Update log: versions before and after (WordPress Monitor)' },

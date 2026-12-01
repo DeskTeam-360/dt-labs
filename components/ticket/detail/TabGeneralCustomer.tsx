@@ -89,6 +89,8 @@ interface TabGeneralCustomerProps {
   canDeleteComment: (createdAt: string) => boolean
   onRemoveCommentAttachment: (commentId: string, attachmentId: string) => void | Promise<void>
   removingCommentAttachmentKey?: string | null
+  onAddCommentAttachments?: (commentId: string, files: File[]) => void | Promise<void>
+  addingCommentAttachmentId?: string | null
   onAddComment: (
     commentText: string,
     attachments: { url: string; file_name: string; file_path: string }[],
@@ -128,6 +130,8 @@ export default function TabGeneralCustomer({
   canDeleteComment,
   onRemoveCommentAttachment,
   removingCommentAttachmentKey = null,
+  onAddCommentAttachments,
+  addingCommentAttachmentId = null,
   onAddComment,
   addCommentLoading = false,
   commentsHasOlder = false,
@@ -403,6 +407,28 @@ export default function TabGeneralCustomer({
                               onChange={onEditingCommentValueChange}
                               height="200px"
                             />
+                            {onAddCommentAttachments && (
+                              <div>
+                                <input
+                                  type="file"
+                                  multiple
+                                  hidden
+                                  id={`edit-comment-files-${comment.id}`}
+                                  onChange={(e) => {
+                                    const files = e.target.files ? Array.from(e.target.files) : []
+                                    e.target.value = ''
+                                    void onAddCommentAttachments(comment.id, files)
+                                  }}
+                                />
+                                <Button
+                                  icon={<PaperClipOutlined />}
+                                  loading={addingCommentAttachmentId === comment.id}
+                                  onClick={() => document.getElementById(`edit-comment-files-${comment.id}`)?.click()}
+                                >
+                                  Attach files
+                                </Button>
+                              </div>
+                            )}
                             <Space>
                               <Button type="primary" onClick={() => onSaveEditComment(comment.id)}>
                                 Save

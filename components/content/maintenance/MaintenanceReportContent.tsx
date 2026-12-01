@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowLeftOutlined, CheckCircleOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Descriptions, Input, Layout, message, Select, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Descriptions, Image, Input, Layout, message, Select, Space, Spin, Tag, Typography } from 'antd'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
@@ -44,13 +44,16 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const [crawls, setCrawls] = useState<Crawl[]>([])
   const [wpInfo, setWpInfo] = useState<WpInfo | null>(null)
   const [refreshingWp, setRefreshingWp] = useState(false)
+  const [comparison, setComparison] = useState<{ url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string }[]>([])
+  const [capturingAfter, setCapturingAfter] = useState(false)
   const [conclusion, setConclusion] = useState('')
   const [dirty, setDirty] = useState<Set<string>>(new Set())
   const [conclusionDirty, setConclusionDirty] = useState(false)
   const [newItem, setNewItem] = useState<Record<string, string>>({})
 
-  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[]; wp?: WpInfo | null }) => {
+  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[]; wp?: WpInfo | null; comparison?: { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string }[] }) => {
     setReport(body.report)
+    setComparison(body.comparison ?? [])
     setWpInfo(body.wp ?? null)
     setCrawls(body.crawls ?? [])
     setHeader(body.header)
@@ -123,6 +126,15 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
     if (!label) return
     await save({ add_item: { section, label } }, 'Item added')
     setNewItem((prev) => ({ ...prev, [section]: '' }))
+  }
+
+  const captureAfter = async () => {
+    setCapturingAfter(true)
+    try {
+      await save({ action: 'capture_after' }, 'After-update pictures taken')
+    } finally {
+      setCapturingAfter(false)
+    }
   }
 
   const refreshAuto = async () => {
@@ -246,6 +258,45 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                       )}
                     </Space>
                   ) : null}
+                </Card>
+
+                <Card
+                  size="small"
+                  title="Before and after the update"
+                  extra={
+                    <Button loading={capturingAfter} disabled={isFinal || !report.crawl_session_id} onClick={() => void captureAfter()}>
+                      {comparison.length > 0 ? 'Take the after pictures again' : 'Take after-update pictures'}
+                    </Button>
+                  }
+                >
+                  <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                    <Text type="secondary">
+                      Press the button when the updates are done. It photographs the same pages the crawl photographed (homepage first, at most four pages, desktop and mobile),
+                      which can take a couple of minutes. The report then shows them next to the pictures from before.
+                    </Text>
+                    {comparison.length === 0 ? (
+                      <Text type="secondary">No after-update pictures yet.</Text>
+                    ) : (
+                      <Image.PreviewGroup>
+                        {comparison.map((c) => (
+                          <div key={`${c.url}|${c.device}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 160px) 1fr 1fr', gap: 12, alignItems: 'start' }}>
+                            <div>
+                              <Text strong>{c.title}</Text>
+                              <div><Tag>{c.device}</Tag></div>
+                            </div>
+                            <div>
+                              <Text type="secondary" style={{ fontSize: 12 }}>Before (crawl)</Text>
+                              <Image src={c.before} alt="Before" width="100%" style={{ maxHeight: 260, objectFit: 'cover', objectPosition: 'top' }} />
+                            </div>
+                            <div>
+                              <Text type="secondary" style={{ fontSize: 12 }}>After the update</Text>
+                              <Image src={c.after} alt="After" width="100%" style={{ maxHeight: 260, objectFit: 'cover', objectPosition: 'top' }} />
+                            </div>
+                          </div>
+                        ))}
+                      </Image.PreviewGroup>
+                    )}
+                  </Space>
                 </Card>
 
                 {sections.map((sec, si) => (

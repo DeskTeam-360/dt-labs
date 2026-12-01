@@ -2,6 +2,7 @@ import { randomBytes } from 'crypto'
 import { and, desc, eq, isNotNull, lt, sql } from 'drizzle-orm'
 import { connect } from 'tls'
 
+import { scanWebsiteAccessibility } from '@/lib/accessibility-scan'
 import { isHomePage } from '@/lib/crawl-auto-screenshots'
 import {
   companies,
@@ -21,7 +22,9 @@ import { domainExpiry } from '@/lib/domain-expiry'
 import { lookupEmailAuth } from '@/lib/email-auth-dns'
 import { NEED_CHECK, resolveBranding } from '@/lib/maintenance-sources'
 import { cleanPageTitle } from '@/lib/page-title'
+import { measurePageSpeed } from '@/lib/pagespeed'
 import { phpSupport } from '@/lib/php-eol'
+import { captureAndSave, deleteWebCapture } from '@/lib/web-capture-store'
 import { assertPublicUrl } from '@/lib/web-screenshot'
 import { evaluateWpSite, wfSeverityLabel } from '@/lib/wp-health'
 import { siteMatchKey } from '@/lib/wp-monitor'
@@ -30,6 +33,8 @@ export const MAINTENANCE_TEMPLATE_KEYS = ['weekly', 'monthly'] as const
 /** A crawl older than this is not used to fill the picture and link items (it would describe an old site). */
 const CRAWL_MAX_AGE_DAYS = 14
 const SAMPLE_PAGES = 3
+/** The lowest PageSpeed score that is fine; below it the item is a problem. */
+const PAGESPEED_TARGET = 70
 /** A domain that expires within this many days is a problem to fix now. */
 const DOMAIN_WARN_DAYS = 60
 
@@ -215,6 +220,37 @@ export async function fillAutoItems(reportId: string): Promise<void> {
         if (list.length === 0) return { status: item.options[0], note: `${s.imagesChecked} images looked at, all load` }
         const sample = list.slice(0, 5).map((b) => `${b.url} (${b.status ?? b.error ?? 'failed'})`).join(' | ')
         return { status: item.options[1] ?? item.options[0], note: `${list.length} of ${s.imagesChecked} images do not load: ${sample}` }
+      }
+      case 'ada_basic': {
+        if (!website.url) return { status: null }
+        const a = await scanWebsiteAccessibility(website.id, website.url, website.samplePaths ?? [])
+        if (a.pages.length === 0) return { status: null, note: `The accessibility scan could not run${a.error ? ` (${a.error})` : ''}` }
+        const total = (k: 'critical' | 'serious' | 'moderate' | 'minor') => a.pages.reduce((n, p) => n + p[k], 0)
+        const rules = new Map<string, { help: string; nodes: number }>()
+        for (const p of a.pages) for (const v of p.violations) if (v.impact === 'critical' || v.impact === 'serious') rules.set(v.id, { help: v.help, nodes: (rules.get(v.id)?.nodes ?? 0) + v.nodes })
+        const top = [...rules.entries()].sort((x, y) => y[1].nodes - x[1].nodes).slice(0, 4).map(([id, r]) => `${r.help} (${r.nodes}, ${id})`)
+        const seriousNow = total('critical') + total('serious')
+        const trend = a.previousSeriousTotal !== null && a.previousAt ? ` ${seriousNow === a.previousSeriousTotal ? 'The same as' : seriousNow < a.previousSeriousTotal ? 'Better than' : 'Worse than'} on ${fmtDate(a.previousAt)} (${a.previousSeriousTotal} critical or serious on the homepage then).` : ''
+        const note = `${a.pages.length} page(s) scanned: ${total('critical')} critical, ${total('serious')} serious, ${total('moderate')} moderate, ${total('minor')} minor.${top.length ? ` Most common serious issues: ${top.join('; ')}.` : ''}${trend} This is a basic automatic scan. It finds only part of the accessibility problems and is not a statement of legal compliance.`
+        return seriousNow === 0 ? { status: item.options[0], note } : { status: item.options[1] ?? item.options[0], note }
+      }
+      case 'pagespeed': {
+        if (!website.url) return { status: null }
+        const ps = await measurePageSpeed(website.id, website.url)
+        const m = ps.current.mobile
+        const d = ps.current.desktop
+        if (!m && !d) return { status: null, note: `PageSpeed could not be measured${ps.error ? ` (${ps.error})` : ''}` }
+        const delta = (now?: { score: number }, was?: { score: number; measuredAt: Date }) =>
+          now && was ? ` (${now.score - was.score >= 0 ? '+' : '-'}${Math.abs(now.score - was.score)} since ${fmtDate(new Date(was.measuredAt))})` : ''
+        const parts: string[] = []
+        if (m) parts.push(`Mobile ${m.score}${delta(m, ps.previous.mobile)}`)
+        if (d) parts.push(`Desktop ${d.score}${delta(d, ps.previous.desktop)}`)
+        const detail = m ?? d
+        const extra = [detail?.lcpMs != null ? `LCP ${(detail.lcpMs / 1000).toFixed(1)} s` : null, detail?.clsMilli != null ? `CLS ${(detail.clsMilli / 1000).toFixed(2)}` : null, detail?.tbtMs != null ? `TBT ${detail.tbtMs} ms` : null].filter(Boolean)
+        const note = `${parts.join(' · ')}${extra.length ? ` · ${extra.join(', ')} (${m ? 'mobile' : 'desktop'})` : ''}. The score varies a little from one measurement to the next.`
+        // The target is judged on the mobile score (what Google ranks by); desktop is shown for information.
+        const judged = (m ?? d)!.score
+        return judged >= PAGESPEED_TARGET ? { status: item.options[0], note } : { status: item.options[1] ?? item.options[0], note: `${note} Below the target of ${PAGESPEED_TARGET}.` }
       }
       case 'email_auth': {
         if (!host) return { status: null }
@@ -403,6 +439,7 @@ export async function loadMaintenanceReport(reportId: string) {
     report,
     crawls,
     wp: wpFreshness,
+    comparison: await loadComparison(report.crawlSessionId),
     branding,
     header: {
       company_name: company?.name ?? '',
@@ -431,3 +468,66 @@ export async function loadSharedMaintenanceReport(token: string) {
 /** Notes the system wrote from plugin and security scans stay inside the team: they name plugins and weaknesses. */
 const PRIVATE_NOTE_SOURCES = new Set(['plugin_updates', 'malware', 'uploads_code_exec', 'file_manager', 'dummy_user', 'admin_review'])
 export const isPrivateNote = (item: { source: string | null; autoFilled: boolean; edited: boolean }) => !!item.source && PRIVATE_NOTE_SOURCES.has(item.source) && item.autoFilled && !item.edited
+
+// ---------- before and after the update ----------
+
+export type ComparisonPair = { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string }
+
+/**
+ * The pictures of the report's crawl (before the updates) next to the ones taken again after them, page by page and device by device.
+ * Only a page that has both is returned.
+ */
+export async function loadComparison(crawlSessionId: string | null): Promise<ComparisonPair[]> {
+  if (!crawlSessionId) return []
+  const afterRows = await db.select().from(screenshots).where(sql`${screenshots.tags} @> ARRAY[${`after-crawl:${crawlSessionId}`}]::text[]`).orderBy(desc(screenshots.createdAt))
+  if (afterRows.length === 0) return []
+  const after = new Map<string, string>()
+  for (const r of afterRows) {
+    const url = (r.tags ?? []).find((t) => t.startsWith('src:'))?.slice(4) ?? r.description ?? ''
+    const device = (r.tags ?? []).includes('device:mobile') ? 'mobile' : 'desktop'
+    if (!after.has(`${url}|${device}`)) after.set(`${url}|${device}`, r.fileUrl)
+  }
+  const out: ComparisonPair[] = []
+  const seen = new Set<string>()
+  for (const b of await crawlShots(crawlSessionId)) {
+    const key = `${b.url}|${b.device}`
+    const a = after.get(key)
+    if (!a || seen.has(key)) continue
+    seen.add(key)
+    out.push({ url: b.url, title: b.home ? 'Homepage' : cleanPageTitle(b.title, b.url), home: b.home, device: b.device, before: b.file, after: a })
+  }
+  return out.sort((x, y) => Number(y.home) - Number(x.home) || x.title.localeCompare(y.title) || x.device.localeCompare(y.device))
+}
+
+const AFTER_MAX_PAGES = 4
+
+/**
+ * Photographs again, now that the updates are done, the pages the report's crawl photographed (the homepage first, at most four pages, desktop and mobile).
+ * The earlier "after" pictures of this crawl are removed first, so it can be repeated. A picture that fails is skipped.
+ */
+export async function captureAfterUpdate(reportId: string, userId: string): Promise<{ taken: number; failed: number; error?: string }> {
+  const [report] = await db.select().from(maintenanceReports).where(eq(maintenanceReports.id, reportId)).limit(1)
+  if (!report?.crawlSessionId) return { taken: 0, failed: 0, error: 'This report is not tied to a crawl' }
+  const crawlId = report.crawlSessionId
+  const before = await crawlShots(crawlId)
+  const urls = [...new Map(before.sort((a, b) => Number(b.home) - Number(a.home)).map((b) => [b.url, b.url])).values()].slice(0, AFTER_MAX_PAGES)
+  if (urls.length === 0) return { taken: 0, failed: 0, error: 'The crawl of this report has no pictures to compare with' }
+
+  const old = await db.select({ id: screenshots.id }).from(screenshots).where(sql`${screenshots.tags} @> ARRAY[${`after-crawl:${crawlId}`}]::text[]`)
+  for (const o of old) await deleteWebCapture(o.id).catch(() => undefined)
+
+  let taken = 0
+  let failed = 0
+  for (const url of urls) {
+    for (const device of ['desktop', 'mobile'] as const) {
+      try {
+        await captureAndSave({ userId, url, device, fullPage: true, crawlSessionId: crawlId, phase: 'after' })
+        taken++
+      } catch (e) {
+        failed++
+        console.error(`[Maintenance] after-update picture of ${url} (${device}) failed:`, e instanceof Error ? e.message : e)
+      }
+    }
+  }
+  return { taken, failed }
+}

@@ -6,6 +6,8 @@ import { db, maintenanceReports } from '@/lib/db'
 import { createMaintenanceReport } from '@/lib/maintenance-report'
 
 export const dynamic = 'force-dynamic'
+// Measuring PageSpeed (Google) takes up to a minute or two; the automatic checks wait for it.
+export const maxDuration = 180
 
 async function staff() {
   const session = await auth()

@@ -1048,8 +1048,18 @@ export default function TicketDetailContent({
             await apiFetch(`/api/tickets/${displayTicket.id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ description: linkifyRichHtml(descriptionValue.trim()) || null }),
+                body: JSON.stringify({
+                    description: linkifyRichHtml(descriptionValue.trim()) || null,
+                    attachments_add: newDescriptionAttachments.map((a) => ({ file_url: a.url, file_name: a.file_name, file_path: a.file_path })),
+                    attachments_delete: deletedDescriptionAttachmentIds,
+                }),
             })
+            if (newDescriptionAttachments.length > 0 || deletedDescriptionAttachmentIds.length > 0) {
+                setNewDescriptionAttachments([])
+                setDeletedDescriptionAttachmentIds([])
+                const refreshed = await apiFetch<Array<{ id: string; file_url: string; file_name: string; file_path?: string }>>(`/api/tickets/${displayTicket.id}/attachments`)
+                setDescriptionAttachmentsFromDb((refreshed || []).map((a) => ({ ...a, file_path: a.file_path ?? '' })))
+            }
             setEditingDescription(false)
             message.success('Description updated successfully')
             const linkedDesc = linkifyRichHtml(descriptionValue.trim()) || null
@@ -1063,6 +1073,8 @@ export default function TicketDetailContent({
 
     const handleCancelEditDescription = () => {
         setDescriptionValue(displayTicket.description || '')
+        setNewDescriptionAttachments([])
+        setDeletedDescriptionAttachmentIds([])
         setEditingDescription(false)
     }
 
@@ -1339,7 +1351,7 @@ export default function TicketDetailContent({
         fetchDescAttachments()
     }, [displayTicket?.id])
 
-    const handleDescriptionFilesSelected = async (files: FileList | null) => {
+    const handleDescriptionFilesSelected = async (files: FileList | File[] | null) => {
         if (!files?.length || !displayTicket?.id) return
         setLoading(true)
         try {
@@ -1852,6 +1864,8 @@ export default function TicketDetailContent({
                                 canDeleteComment={canDeleteComment}
                                 onRemoveCommentAttachment={handleRemoveCommentAttachment}
                                 removingCommentAttachmentKey={removingCommentAttachmentKey}
+                                onAddCommentAttachments={handleAddCommentAttachments}
+                                addingCommentAttachmentId={addingCommentAttachmentId}
                                 onAddComment={handleAddComment}
                                 addCommentLoading={loading}
                                 commentsHasOlder={commentsHasOlder}
@@ -1966,11 +1980,21 @@ export default function TicketDetailContent({
                                                         ? displayTicket.description
                                                         : '',
                                                 )
+                                                setNewDescriptionAttachments([])
+                                                setDeletedDescriptionAttachmentIds([])
                                                 setEditingDescription(true)
                                             }}
                                             onTicketDescriptionEditingCancel={handleCancelEditDescription}
                                             onTicketDescriptionSave={() => void handleUpdateDescription()}
                                             ticketDescriptionSaving={loading}
+                                            ticketDescriptionNewAttachments={newDescriptionAttachments}
+                                            ticketDescriptionDeletedIds={deletedDescriptionAttachmentIds}
+                                            onTicketDescriptionFilesSelected={(files) => handleDescriptionFilesSelected(files)}
+                                            onTicketDescriptionRemoveNew={(idx) => setNewDescriptionAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                                            onTicketDescriptionToggleDelete={(id) =>
+                                                setDeletedDescriptionAttachmentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+                                            }
+                                            ticketDescriptionUploading={loading}
                                             onApplyAiSummaryToDescription={async (html) => {
                                                 setDescriptionValue(html)
                                                 setEditingDescription(true)

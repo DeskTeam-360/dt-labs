@@ -8,11 +8,13 @@ import LinkedNote from '@/components/content/maintenance/LinkedNote'
 export type ViewItem = { id: string; label: string; status: string | null; kind: 'ok' | 'issue' | 'na' | 'none'; note: string; checkedOn: string | null }
 export type ViewSection = { name: string; items: ViewItem[] }
 export type ViewShot = { title: string; home: boolean; desktop: string | null; mobile: string | null }
+export type ViewCompare = { title: string; device: 'desktop' | 'mobile'; before: string; after: string }
 export type ViewData = {
   branding: { title: string; subtitle: string; headerImageUrl: string; footerText: string; footerImageUrl: string; colorPrimary: string; colorSection: string }
   meta: { company: string; website: string; date: string; developer: string | null; wp: string | null; php: string | null }
   sections: ViewSection[]
   shots: ViewShot[]
+  comparison?: ViewCompare[]
   conclusion: string
 }
 
@@ -21,6 +23,7 @@ const ICON: Record<ViewItem['kind'], string> = { ok: '✓', issue: '!', na: '–
 /** The shared report as a web page: a summary first, the checks, then the pictures to look at right here, then the developer's comments. */
 export default function SharedReportView({ data }: { data: ViewData }) {
   const { branding, meta, sections, shots, conclusion } = data
+  const comparison = data.comparison ?? []
   const [onlyIssues, setOnlyIssues] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
 
@@ -38,8 +41,12 @@ export default function SharedReportView({ data }: { data: ViewData }) {
       if (s.desktop) out.push({ url: s.desktop, label: `${s.title} · Desktop` })
       if (s.mobile) out.push({ url: s.mobile, label: `${s.title} · Mobile` })
     }
+    for (const c of comparison) {
+      out.push({ url: c.before, label: `${c.title} · ${c.device === 'mobile' ? 'Mobile' : 'Desktop'} · Before the update` })
+      out.push({ url: c.after, label: `${c.title} · ${c.device === 'mobile' ? 'Mobile' : 'Desktop'} · After the update` })
+    }
     return out
-  }, [shots])
+  }, [shots, comparison])
   const indexOf = (url: string | null) => (url ? gallery.findIndex((g) => g.url === url) : -1)
 
   const step = useCallback((d: 1 | -1) => setViewer((v) => (v === null ? v : (v + d + gallery.length) % gallery.length)), [gallery.length])
@@ -106,6 +113,9 @@ export default function SharedReportView({ data }: { data: ViewData }) {
         .sr-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
         .sr-shots { display: grid; gap: 18px; }
         .sr-shot { padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+        .sr-ba { padding: 18px 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+        .sr-ba h3 { grid-column: 1 / -1; margin: 0; font-size: 15px; }
+        .sr-ba h3 span { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 8px; }
         .sr-shot h3 { grid-column: 1 / -1; margin: 0; font-size: 15px; }
         .sr-shot h3 span { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 8px; }
         .sr-frame { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; cursor: zoom-in; position: relative; }
@@ -175,6 +185,7 @@ export default function SharedReportView({ data }: { data: ViewData }) {
         <div className="sr-nav-in">
           <a href="#checks">Checks</a>
           {shots.length > 0 ? <a href="#pictures">Pictures</a> : null}
+          {comparison.length > 0 ? <a href="#before-after">Before and after</a> : null}
           <a href="#comments">Comments</a>
           <label>
             <input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Only what needs attention
@@ -239,6 +250,31 @@ export default function SharedReportView({ data }: { data: ViewData }) {
                         <div className="sr-cap">Mobile</div>
                       </>
                     ) : <div className="sr-cap">No mobile picture</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {comparison.length > 0 ? (
+          <section className="sr-block" id="before-after">
+            <h2>Before and after the update</h2>
+            <div className="sr-shots">
+              {comparison.map((c) => (
+                <div key={c.title + c.device} className="sr-card sr-ba">
+                  <h3>{c.title}<span>{c.device === 'mobile' ? 'Mobile' : 'Desktop'} · click a picture to look closer</span></h3>
+                  <div>
+                    <div className="sr-cap">Before</div>
+                    <div className={c.device === 'mobile' ? 'sr-frame mobile' : 'sr-frame'} onClick={() => setViewer(indexOf(c.before))} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setViewer(indexOf(c.before))}>
+                      <div className="pic"><img src={c.before} alt={`${c.title} before the update`} loading="lazy" /></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div className="sr-cap">After</div>
+                    <div className={c.device === 'mobile' ? 'sr-frame mobile' : 'sr-frame'} onClick={() => setViewer(indexOf(c.after))} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setViewer(indexOf(c.after))}>
+                      <div className="pic"><img src={c.after} alt={`${c.title} after the update`} loading="lazy" /></div>
+                    </div>
                   </div>
                 </div>
               ))}
