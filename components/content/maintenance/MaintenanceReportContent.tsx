@@ -80,7 +80,7 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const [crawls, setCrawls] = useState<Crawl[]>([])
   const [wpInfo, setWpInfo] = useState<WpInfo | null>(null)
   const [refreshingWp, setRefreshingWp] = useState(false)
-  const [comparison, setComparison] = useState<{ url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string }[]>([])
+  const [comparison, setComparison] = useState<{ url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null }[]>([])
   const [capturingAfter, setCapturingAfter] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
   const [conclusion, setConclusion] = useState('')
@@ -88,7 +88,7 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const [conclusionDirty, setConclusionDirty] = useState(false)
   const [newItem, setNewItem] = useState<Record<string, string>>({})
 
-  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[]; wp?: WpInfo | null; comparison?: { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string }[] }) => {
+  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[]; wp?: WpInfo | null; comparison?: { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null }[] }) => {
     setReport(body.report)
     setComparison(body.comparison ?? [])
     setWpInfo(body.wp ?? null)
@@ -212,12 +212,12 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const hasChanges = dirty.size > 0 || conclusionDirty
 
   // Every before/after picture in one list, so the viewer can step through them.
+  const hasAfter = comparison.some((c) => c.after)
   const pictures: ViewerPicture[] = comparison.flatMap((c) => {
     const dev = c.device === 'mobile' ? 'Mobile' : 'Desktop'
-    return [
-      { url: c.before, label: `${c.title} · ${dev} · Before`, mobile: c.device === 'mobile' },
-      { url: c.after, label: `${c.title} · ${dev} · After`, mobile: c.device === 'mobile' },
-    ]
+    const out: ViewerPicture[] = [{ url: c.before, label: `${c.title} · ${dev} · Before`, mobile: c.device === 'mobile' }]
+    if (c.after) out.push({ url: c.after, label: `${c.title} · ${dev} · After`, mobile: c.device === 'mobile' })
+    return out
   })
   const openPicture = (url: string) => setViewer(Math.max(0, pictures.findIndex((p) => p.url === url)))
 
@@ -307,45 +307,6 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                   ) : null}
                 </Card>
 
-                <Card
-                  size="small"
-                  title="Before and after the update"
-                  extra={
-                    <Button loading={capturingAfter} disabled={isFinal || !report.crawl_session_id} onClick={() => void captureAfter()}>
-                      {comparison.length > 0 ? 'Take the after pictures again' : 'Take after-update pictures'}
-                    </Button>
-                  }
-                >
-                  <Space orientation="vertical" size={12} style={{ width: '100%' }}>
-                    <Text type="secondary">
-                      Press the button when the updates are done. It photographs the same pages the crawl photographed (homepage first, at most four pages, desktop and mobile),
-                      which can take a couple of minutes. The report then shows them next to the pictures from before.
-                    </Text>
-                    {comparison.length === 0 ? (
-                      <Text type="secondary">No after-update pictures yet.</Text>
-                    ) : (
-                      <>
-                        {comparison.map((c) => (
-                          <div key={`${c.url}|${c.device}`} style={{ border: '1px solid #e5e7eb', borderRadius: 12, padding: '16px 18px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
-                            <div style={{ gridColumn: '1 / -1' }}>
-                              <Text strong style={{ fontSize: 15 }}>{c.title}</Text>
-                              <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>{c.device === 'mobile' ? 'Mobile' : 'Desktop'} · click a picture to look closer</Text>
-                            </div>
-                            <div>
-                              <div style={{ fontSize: 12, color: '#6b7280', textAlign: 'center', marginBottom: 6 }}>Before</div>
-                              <ShotFrame src={c.before} alt="Before" mobile={c.device === 'mobile'} onOpen={() => openPicture(c.before)} />
-                            </div>
-                            <div>
-                              <div style={{ fontSize: 12, color: '#6b7280', textAlign: 'center', marginBottom: 6 }}>After</div>
-                              <ShotFrame src={c.after} alt="After" mobile={c.device === 'mobile'} onOpen={() => openPicture(c.after)} />
-                            </div>
-                          </div>
-                        ))}
-                      </>
-                    )}
-                  </Space>
-                </Card>
-
                 {sections.map((sec, si) => (
                   <Card key={sec.name} size="small" title={`${String.fromCharCode(65 + si)}. ${sec.name}`} styles={{ body: { padding: 0 } }}>
                     <div style={{ overflowX: 'auto' }}>
@@ -415,6 +376,51 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                     ) : null}
                   </Card>
                 ))}
+
+                {comparison.length > 0 ? (
+                <Card
+                  size="small"
+                  title="Before and after the update"
+                  extra={
+                    <Button loading={capturingAfter} disabled={isFinal || !report.crawl_session_id} onClick={() => void captureAfter()}>
+                      {hasAfter ? 'Take the after pictures again' : 'Take after-update pictures'}
+                    </Button>
+                  }
+                >
+                  <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                    <Text type="secondary">
+                      The before pictures come from the crawl of this report. Press the button when the updates are done: it photographs the same pages again
+                      (homepage first, at most four pages, desktop and mobile), which can take a couple of minutes. Press it again to retake them.
+                    </Text>
+                    {(
+                      <>
+                        {comparison.map((c) => (
+                          <div key={`${c.url}|${c.device}`} style={{ border: '1px solid #e5e7eb', borderRadius: 12, padding: '16px 18px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
+                            <div style={{ gridColumn: '1 / -1' }}>
+                              <Text strong style={{ fontSize: 15 }}>{c.title}</Text>
+                              <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>{c.device === 'mobile' ? 'Mobile' : 'Desktop'} · click a picture to look closer</Text>
+                            </div>
+                            <div>
+                              <div style={{ fontSize: 12, color: '#6b7280', textAlign: 'center', marginBottom: 6 }}>Before</div>
+                              <ShotFrame src={c.before} alt="Before" mobile={c.device === 'mobile'} onOpen={() => openPicture(c.before)} />
+                            </div>
+                            <div>
+                              <div style={{ fontSize: 12, color: '#6b7280', textAlign: 'center', marginBottom: 6 }}>After</div>
+                              {c.after ? (
+                                <ShotFrame src={c.after} alt="After" mobile={c.device === 'mobile'} onOpen={() => openPicture(c.after as string)} />
+                              ) : (
+                                <div style={{ border: '1px dashed #d0d5dd', borderRadius: c.device === 'mobile' ? 22 : 10, height: 344, maxWidth: c.device === 'mobile' ? 190 : undefined, margin: c.device === 'mobile' ? '0 auto' : 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8c8c8c', fontSize: 12, textAlign: 'center', padding: 12 }}>
+                                  Not taken yet
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </Space>
+                </Card>
+                ) : null}
 
                 <Card size="small" title="Comments from developer">
                   {isFinal ? (

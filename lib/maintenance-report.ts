@@ -479,35 +479,38 @@ export const isPrivateNote = (item: { source: string | null; autoFilled: boolean
 
 // ---------- before and after the update ----------
 
-export type ComparisonPair = { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string }
+export type ComparisonPair = { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null }
+
+const AFTER_MAX_PAGES = 4
 
 /**
- * The pictures of the report's crawl (before the updates) next to the ones taken again after them, page by page and device by device.
- * Only a page that has both is returned.
+ * The pictures to compare: the "before" ones come only from the report's crawl (the pages it photographed, homepage first, at most four pages),
+ * the "after" ones from the after-update captures, null while not taken. Empty when the crawl took no pictures.
  */
 export async function loadComparison(crawlSessionId: string | null): Promise<ComparisonPair[]> {
   if (!crawlSessionId) return []
+  const before = await crawlShots(crawlSessionId)
+  if (before.length === 0) return []
   const afterRows = await db.select().from(screenshots).where(sql`${screenshots.tags} @> ARRAY[${`after-crawl:${crawlSessionId}`}]::text[]`).orderBy(desc(screenshots.createdAt))
-  if (afterRows.length === 0) return []
   const after = new Map<string, string>()
   for (const r of afterRows) {
     const url = (r.tags ?? []).find((t) => t.startsWith('src:'))?.slice(4) ?? r.description ?? ''
     const device = (r.tags ?? []).includes('device:mobile') ? 'mobile' : 'desktop'
     if (!after.has(`${url}|${device}`)) after.set(`${url}|${device}`, r.fileUrl)
   }
+  const pages = new Set([...before].sort((x, y) => Number(y.home) - Number(x.home)).map((b) => b.url))
+  const keep = new Set([...pages].slice(0, AFTER_MAX_PAGES))
   const out: ComparisonPair[] = []
   const seen = new Set<string>()
-  for (const b of await crawlShots(crawlSessionId)) {
+  for (const b of before) {
     const key = `${b.url}|${b.device}`
-    const a = after.get(key)
-    if (!a || seen.has(key)) continue
+    if (!keep.has(b.url) || seen.has(key)) continue
     seen.add(key)
-    out.push({ url: b.url, title: b.home ? 'Homepage' : cleanPageTitle(b.title, b.url), home: b.home, device: b.device, before: b.file, after: a })
+    out.push({ url: b.url, title: b.home ? 'Homepage' : cleanPageTitle(b.title, b.url), home: b.home, device: b.device, before: b.file, after: after.get(key) ?? null })
   }
   return out.sort((x, y) => Number(y.home) - Number(x.home) || x.title.localeCompare(y.title) || x.device.localeCompare(y.device))
 }
 
-const AFTER_MAX_PAGES = 4
 
 /**
  * Photographs again, now that the updates are done, the pages the report's crawl photographed (the homepage first, at most four pages, desktop and mobile).

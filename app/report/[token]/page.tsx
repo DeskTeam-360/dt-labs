@@ -57,7 +57,7 @@ export default async function SharedMaintenanceReportPage({ params }: { params: 
       })),
     })),
     shots,
-    comparison: data.comparison.map((c) => ({ title: c.title, device: c.device, before: c.before, after: c.after })),
+    comparison: data.comparison.flatMap((c) => (c.after ? [{ title: c.title, device: c.device, before: c.before, after: c.after }] : [])),
     conclusion: report.conclusion ?? '',
   }
 
