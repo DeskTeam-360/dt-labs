@@ -32,6 +32,34 @@ type Crawl = { id: string; created_at: string; total_pages: number; broken_pages
 type Header = { company_name: string; website_url: string; website_title: string; wp_version: string | null; php_version: string | null; developer: string | null }
 
 const NA = 'N/A'
+/** A picture as a framed preview (browser or phone) cut to a fixed height; a click opens the whole picture. */
+function ShotFrame({ src, alt, mobile }: { src: string; alt: string; mobile: boolean }) {
+  return (
+    <div
+      style={{
+        position: 'relative',
+        overflow: 'hidden',
+        background: '#fff',
+        border: mobile ? '5px solid #2b3040' : '1px solid #e5e7eb',
+        borderRadius: mobile ? 22 : 10,
+        maxWidth: mobile ? 250 : undefined,
+        margin: mobile ? '4px auto 0' : '4px 0 0',
+      }}
+    >
+      {!mobile ? (
+        <div style={{ height: 22, background: '#eceef4', display: 'flex', alignItems: 'center', gap: 5, padding: '0 10px' }}>
+          {[0, 1, 2].map((k) => (
+            <i key={k} style={{ width: 8, height: 8, borderRadius: '50%', background: '#c3c8d4', display: 'block' }} />
+          ))}
+        </div>
+      ) : null}
+      <div style={{ height: mobile ? 500 : 380, overflow: 'hidden', cursor: 'zoom-in' }}>
+        <Image src={src} alt={alt} width="100%" style={{ display: 'block' }} preview={{ mask: 'View full page' }} />
+      </div>
+    </div>
+  )
+}
+
 export default function MaintenanceReportContent({ reportId, user }: { reportId: string; user: { id: string; email?: string | null; name?: string | null; role?: string | null } }) {
   const router = useRouter()
   const [collapsed, setCollapsed] = useState(false)
@@ -286,11 +314,11 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                             </div>
                             <div>
                               <Text type="secondary" style={{ fontSize: 12 }}>Before (crawl)</Text>
-                              <Image src={c.before} alt="Before" width="100%" style={{ display: 'block', height: 'auto' }} />
+                              <ShotFrame src={c.before} alt="Before" mobile={c.device === 'mobile'} />
                             </div>
                             <div>
                               <Text type="secondary" style={{ fontSize: 12 }}>After the update</Text>
-                              <Image src={c.after} alt="After" width="100%" style={{ display: 'block', height: 'auto' }} />
+                              <ShotFrame src={c.after} alt="After" mobile={c.device === 'mobile'} />
                             </div>
                           </div>
                         ))}
