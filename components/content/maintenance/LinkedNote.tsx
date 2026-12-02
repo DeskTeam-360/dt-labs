@@ -1,3 +1,7 @@
+'use client'
+
+import { Image } from 'antd'
+
 import { cleanPageTitle } from '@/lib/page-title'
 
 const urlRe = /(https?:\/\/\S+)/
@@ -6,7 +10,11 @@ const urlRe = /(https?:\/\/\S+)/
  * A note as readable text. A line "Title: https://..." becomes the title as a link; a line that is only an address becomes `fallbackLabel`
  * (or the address when there is none). Words are never cut in the middle: only an address too long for the line may break.
  */
-export default function LinkedNote({ text, fallbackLabel }: { text: string; fallbackLabel?: string }) {
+const imageRe = /\.(png|jpe?g|webp|gif)(\?.*)?$/i
+
+/** With `preview`, the pictures among the links are also shown as small thumbnails under the note (click one to look closer). */
+export default function LinkedNote({ text, fallbackLabel, preview = false }: { text: string; fallbackLabel?: string; preview?: boolean }) {
+  const pictures = preview ? [...new Set(text.match(/https?:\/\/\S+/g) ?? [])].filter((u) => imageRe.test(u)) : []
   return (
     <>
       {text.split('\n').map((line, i) => {
@@ -35,6 +43,15 @@ export default function LinkedNote({ text, fallbackLabel }: { text: string; fall
           </div>
         )
       })}
+      {pictures.length > 0 ? (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+          <Image.PreviewGroup>
+            {pictures.map((u) => (
+              <Image key={u} src={u} alt="" width={96} height={64} style={{ objectFit: 'cover', objectPosition: 'top', borderRadius: 4, border: '1px solid #e5e7eb' }} />
+            ))}
+          </Image.PreviewGroup>
+        </div>
+      ) : null}
     </>
   )
 }

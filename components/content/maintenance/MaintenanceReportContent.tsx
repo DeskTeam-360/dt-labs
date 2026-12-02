@@ -286,11 +286,11 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                             </div>
                             <div>
                               <Text type="secondary" style={{ fontSize: 12 }}>Before (crawl)</Text>
-                              <Image src={c.before} alt="Before" width="100%" style={{ maxHeight: 260, objectFit: 'cover', objectPosition: 'top' }} />
+                              <Image src={c.before} alt="Before" width="100%" style={{ display: 'block', height: 'auto' }} />
                             </div>
                             <div>
                               <Text type="secondary" style={{ fontSize: 12 }}>After the update</Text>
-                              <Image src={c.after} alt="After" width="100%" style={{ maxHeight: 260, objectFit: 'cover', objectPosition: 'top' }} />
+                              <Image src={c.after} alt="After" width="100%" style={{ display: 'block', height: 'auto' }} />
                             </div>
                           </div>
                         ))}
@@ -346,7 +346,7 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                                 </td>
                                 <td style={{ padding: '8px 12px' }}>
                                   {isFinal ? (
-                                    <LinkedNote text={[it.note, it.link_url && !it.note.includes(it.link_url) ? it.link_url : ''].filter(Boolean).join('\n')} fallbackLabel={it.source?.startsWith('shot_home') ? 'Homepage' : undefined} />
+                                    <LinkedNote text={[it.note, it.link_url && !it.note.includes(it.link_url) ? it.link_url : ''].filter(Boolean).join('\n')} fallbackLabel={it.source?.startsWith('shot_home') ? 'Homepage' : undefined} preview />
                                   ) : (
                                     <Space orientation="vertical" size={4} style={{ width: '100%' }}>
                                       <Input.TextArea autoSize={{ minRows: 1, maxRows: 6 }} value={it.note} onChange={(e) => change(it.id, { note: e.target.value })} placeholder="Note" />
