@@ -14,7 +14,10 @@ export function decodeEntities(text: string): string {
 /** "about-us" -> "About Us" (used when a page has no usable title). */
 function titleFromUrl(url: string): string {
   try {
-    const slug = new URL(url).pathname.split('/').filter(Boolean).pop() ?? ''
+    const slug = (new URL(url).pathname.split('/').filter(Boolean).pop() ?? '')
+      // A screenshot file "<page>-<desktop|mobile>-<time>.png": only the page part is the name, so both devices of a page get the same title.
+      .replace(/\.(png|jpe?g|webp|gif)$/i, '')
+      .replace(/-(desktop|mobile)(-[\d-]+)?$/i, '')
     return slug.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim()
   } catch {
     return ''
