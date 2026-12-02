@@ -4,6 +4,7 @@ import { EyeOutlined, ReadOutlined } from '@ant-design/icons'
 import { Card, Collapse, Empty, Layout, Spin, Switch, Tabs, Typography } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
+import { CompanyCategoryBadgeChip } from '@/components/common/CompanyCategoryBadges'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
 import { sanitizeRichHtml } from '@/lib/sanitize-rich-html'
@@ -24,6 +25,8 @@ type StatusRow = {
   color: string
   is_active?: boolean
 }
+
+type CategoryRow = { id: string; title: string; special_sign: string; color: string; description?: string }
 
 type KnowledgeArticleRow = {
   id: string
@@ -209,6 +212,7 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
   const [types, setTypes] = useState<TypeRow[]>([])
   const [statuses, setStatuses] = useState<StatusRow[]>([])
   const [knowledgeArticles, setKnowledgeArticles] = useState<KnowledgeArticleRow[]>([])
+  const [categories, setCategories] = useState<CategoryRow[]>([])
   const [viewAsClient, setViewAsClient] = useState(false)
 
   const isCustomer = (currentUser.role ?? '').toLowerCase() === 'customer'
@@ -224,7 +228,10 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
           apiFetch<StatusRow[]>('/api/ticket-statuses'),
           apiFetch<KnowledgeArticleRow[]>('/api/knowledge-base-articles?published=true').catch(() => []),
         ])
+        // Company categories are for staff only: the API refuses customers, so they are not even asked.
+        const cats = isCustomer ? [] : await apiFetch<{ data: CategoryRow[] }>('/api/company-categories').then((r) => r.data).catch(() => [])
         if (!cancelled) {
+          setCategories(Array.isArray(cats) ? cats : [])
           setTypes(Array.isArray(t) ? t : [])
           setStatuses(Array.isArray(s) ? s : [])
           setKnowledgeArticles(Array.isArray(kb) ? kb : [])
@@ -234,6 +241,7 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
           setTypes([])
           setStatuses([])
           setKnowledgeArticles([])
+          setCategories([])
         }
       } finally {
         if (!cancelled) setLoading(false)
@@ -242,7 +250,7 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [isCustomer])
 
   const statusTitle = useMemo(
     () => (row: StatusRow) =>
@@ -325,6 +333,37 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
         </>
       ),
     },
+    ...(isCustomer
+      ? []
+      : [
+          {
+            key: 'company-categories',
+            label: 'Company categories',
+            children: loading ? (
+              <div style={{ textAlign: 'center', padding: 40 }}>
+                <Spin />
+              </div>
+            ) : categories.length === 0 ? (
+              <Empty description="No company categories defined" />
+            ) : (
+              categories.map((row) => (
+                <Card key={row.id} size="small" style={{ marginBottom: 12 }} styles={{ body: { padding: '12px 16px' } }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
+                    <div style={{ minWidth: 44 }}>
+                      <CompanyCategoryBadgeChip sign={row.special_sign} color={row.color} />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 200 }}>
+                      <Text strong style={{ fontSize: 15 }}>{row.title}</Text>
+                      <div style={{ marginTop: 4 }}>
+                        <GlossaryBodyContent body={row.description ?? ''} emptyDescriptionHint="No description yet. Admins can add one in Settings → Company categories." />
+                      </div>
+                    </div>
+                  </div>
+                </Card>
+              ))
+            ),
+          },
+        ]),
   ]
 
   return (
@@ -342,7 +381,7 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
             </Title>
             <Paragraph type="secondary" style={{ marginBottom: 24 }}>
               What ticket types and statuses mean in this workspace, plus published FAQ (Frequently asked questions)
-              entries visible to your role. Ticket attributes are maintained in Settings; FAQ content is edited under
+              entries (staff also see what each company category means) visible to your role. Ticket attributes are maintained in Settings; FAQ content is edited under
               Settings → Knowledge Base.
             </Paragraph>
             <Tabs items={tabItems} />

@@ -27,27 +27,28 @@ export async function GET() {
       title: companyCategories.title,
       sign: companyCategories.specialSign,
       color: companyCategories.color,
+      description: companyCategories.description,
       sortOrder: companyCategories.sortOrder,
       companies: sql<number>`(SELECT count(*)::int FROM company_category_links l WHERE l.category_id = ${companyCategories.id})`,
     })
     .from(companyCategories)
     .orderBy(asc(companyCategories.sortOrder), asc(companyCategories.title))
-  return NextResponse.json({ data: rows.map((r) => ({ id: r.id, title: r.title, special_sign: r.sign, color: r.color, sort_order: r.sortOrder, company_count: r.companies })) })
+  return NextResponse.json({ data: rows.map((r) => ({ id: r.id, title: r.title, special_sign: r.sign, color: r.color, description: r.description, sort_order: r.sortOrder, company_count: r.companies })) })
 }
 
-/** POST /api/company-categories { title, special_sign (up to 3 characters), color?, sort_order? } (admin and operations). */
+/** POST /api/company-categories { title, special_sign (up to 3 characters), color?, description?, sort_order? } (admin and operations). */
 export async function POST(request: Request) {
   const s = await staff()
   if (s.error) return s.error
   if (!canEdit(s.role as string)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  const b = (await request.json().catch(() => ({}))) as { title?: unknown; special_sign?: unknown; color?: unknown; sort_order?: unknown }
+  const b = (await request.json().catch(() => ({}))) as { title?: unknown; special_sign?: unknown; color?: unknown; description?: unknown; sort_order?: unknown }
   const title = String(b.title ?? '').trim().slice(0, 100)
   const sign = cleanSign(b.special_sign)
   if (!title) return NextResponse.json({ error: 'Give the category a title' }, { status: 400 })
   if (!sign) return NextResponse.json({ error: 'Give the category a sign of one to three letters' }, { status: 400 })
   const [row] = await db
     .insert(companyCategories)
-    .values({ title, specialSign: sign, color: cleanColor(b.color), sortOrder: Math.max(0, Math.min(10000, Math.floor(Number(b.sort_order) || 0))) })
+    .values({ title, specialSign: sign, color: cleanColor(b.color), description: String(b.description ?? '').trim().slice(0, 2000), sortOrder: Math.max(0, Math.min(10000, Math.floor(Number(b.sort_order) || 0))) })
     .returning()
-  return NextResponse.json({ data: { id: row.id, title: row.title, special_sign: row.specialSign, color: row.color, sort_order: row.sortOrder, company_count: 0 } }, { status: 201 })
+  return NextResponse.json({ data: { id: row.id, title: row.title, special_sign: row.specialSign, color: row.color, description: row.description, sort_order: row.sortOrder, company_count: 0 } }, { status: 201 })
 }

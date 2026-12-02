@@ -17,7 +17,10 @@ export function CompanyCategoryBadgeChip({ sign, color, title }: { sign: string;
   const chip = (
     <span
       style={{
-        display: 'inline-block',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        height: 16,
         minWidth: 22,
         padding: '0 5px',
         borderRadius: 4,
@@ -41,7 +44,7 @@ export function CompanyCategoryBadgeChip({ sign, color, title }: { sign: string;
 export default function CompanyCategoryBadges({ categories }: { categories?: CompanyCategoryBadge[] | null }) {
   if (!categories || categories.length === 0) return null
   return (
-    <span style={{ display: 'inline-flex', gap: 3, marginLeft: 6, verticalAlign: 'middle' }}>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, marginLeft: 6, marginRight: 4, verticalAlign: 'middle' }}>
       {categories.map((c) => (
         <CompanyCategoryBadgeChip key={c.id} sign={c.sign} color={c.color} title={c.title} />
       ))}

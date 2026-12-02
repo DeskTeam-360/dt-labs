@@ -12,8 +12,8 @@ import AdminSidebar from '@/components/layout/AdminSidebar'
 const { Content } = Layout
 const { Title, Text } = Typography
 
-type Row = { id: string; title: string; special_sign: string; color: string; sort_order: number; company_count: number }
-type FormValues = { title: string; special_sign: string; color: string; sort_order: number }
+type Row = { id: string; title: string; special_sign: string; color: string; description: string; sort_order: number; company_count: number }
+type FormValues = { title: string; special_sign: string; color: string; description: string; sort_order: number }
 
 /** Company categories: a title, a sign of up to three letters and a colour. Staff see the sign as a badge next to the company in tickets. */
 export default function CompanyCategoriesContent({ user }: { user: { id: string; email?: string | null; name?: string | null; role?: string | null } }) {
@@ -46,7 +46,7 @@ export default function CompanyCategoriesContent({ user }: { user: { id: string;
 
   const open = (row: Row | 'new') => {
     setEditing(row)
-    form.setFieldsValue(row === 'new' ? { title: '', special_sign: '', color: '#1677ff', sort_order: 0 } : { title: row.title, special_sign: row.special_sign, color: row.color, sort_order: row.sort_order })
+    form.setFieldsValue(row === 'new' ? { title: '', special_sign: '', color: '#1677ff', description: '', sort_order: 0 } : { title: row.title, special_sign: row.special_sign, color: row.color, description: row.description, sort_order: row.sort_order })
   }
 
   const save = async () => {
@@ -106,6 +106,7 @@ export default function CompanyCategoriesContent({ user }: { user: { id: string;
                 { title: 'Badge', width: 90, render: (_: unknown, r: Row) => <CompanyCategoryBadgeChip sign={r.special_sign} color={r.color} /> },
                 { title: 'Title', dataIndex: 'title' },
                 { title: 'Sign', dataIndex: 'special_sign', width: 90 },
+                { title: 'Description', dataIndex: 'description', ellipsis: true },
                 { title: 'Colour', dataIndex: 'color', width: 110 },
                 { title: 'Order', dataIndex: 'sort_order', width: 80 },
                 { title: 'Companies', dataIndex: 'company_count', width: 110 },
@@ -135,6 +136,9 @@ export default function CompanyCategoriesContent({ user }: { user: { id: string;
             <Form form={form} layout="vertical">
               <Form.Item name="title" label="Title" rules={[{ required: true, message: 'Give it a title' }]}>
                 <Input maxLength={100} placeholder="For example Membership" />
+              </Form.Item>
+              <Form.Item name="description" label="Description" tooltip="Explains what this category means. Staff read it on the Reference page; customers never see it.">
+                <Input.TextArea rows={3} maxLength={2000} showCount placeholder="For example: Pays for the monthly maintenance plan. Check the website every month." />
               </Form.Item>
               <Space align="start" size="large">
                 <Form.Item name="special_sign" label="Sign (max 3 letters)" rules={[{ required: true, message: 'One to three letters' }]} normalize={(v: string) => [...(v ?? '')].slice(0, 3).join('')}>

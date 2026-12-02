@@ -121,6 +121,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
   const [searchText, setSearchText] = useState('')
   const [filterIsCustomer, setFilterIsCustomer] = useState<boolean | undefined>(undefined)
   const [filterStatus, setFilterStatus] = useState<boolean | undefined>(undefined)
+  const [filterCategories, setFilterCategories] = useState<string[]>([])
   const [leaderOptions, setLeaderOptions] = useState<LeaderOption[]>([])
   const [teamOptions, setTeamOptions] = useState<TeamOption[]>([])
   const [managerOptions, setManagerOptions] = useState<ManagerOption[]>([])
@@ -135,15 +136,18 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
           const q = searchText.trim().toLowerCase()
           const matchesSearch =
             (c.name || '').toLowerCase().includes(q) ||
-            (c.email || '').toLowerCase().includes(q)
+            (c.email || '').toLowerCase().includes(q) ||
+            (c.categories ?? []).some((k) => k.title.toLowerCase().includes(q) || k.sign.toLowerCase() === q)
           if (!matchesSearch) return false
         }
         if (filterIsCustomer !== undefined && (c.is_customer ?? false) !== filterIsCustomer) return false
         if (filterStatus !== undefined && (c.is_active ?? true) !== filterStatus) return false
+        // Any of the chosen categories is enough.
+        if (filterCategories.length > 0 && !(c.categories ?? []).some((k) => filterCategories.includes(k.id))) return false
         return true
       })
       .sort((a, b) => Number(b.is_customer ?? false) - Number(a.is_customer ?? false))
-  }, [companies, searchText, filterIsCustomer, filterStatus])
+  }, [companies, searchText, filterIsCustomer, filterStatus, filterCategories])
 
   const fetchCompanies = async () => {
     setLoading(true)
@@ -436,7 +440,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
               <Title level={2} style={{ margin: 0 }}>Companies Management</Title>
               <Space wrap>
                 <Input
-                  placeholder="Search by name or email..."
+                  placeholder="Search by name, email or category..."
                   prefix={<SearchOutlined />}
                   allowClear
                   value={searchText}
@@ -446,6 +450,15 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
                   }}
                   style={{ width: 260 }}
                 />
+                <div style={{ minWidth: 220 }}>
+                  <CompanyCategorySelect
+                    value={filterCategories}
+                    onChange={(v) => {
+                      setFilterCategories(v)
+                      setPagination((p) => ({ ...p, current: 1 }))
+                    }}
+                  />
+                </div>
                 <Select
                   placeholder="Status"
                   allowClear

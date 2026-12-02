@@ -23,7 +23,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const s = await editor(id)
   if (s.error) return s.error
-  const b = (await request.json().catch(() => ({}))) as { title?: unknown; special_sign?: unknown; color?: unknown; sort_order?: unknown }
+  const b = (await request.json().catch(() => ({}))) as { title?: unknown; special_sign?: unknown; color?: unknown; description?: unknown; sort_order?: unknown }
   const set: Partial<typeof companyCategories.$inferInsert> = { updatedAt: new Date() }
   if (b.title !== undefined) {
     const title = String(b.title ?? '').trim().slice(0, 100)
@@ -36,10 +36,11 @@ export async function PATCH(request: Request, ctx: Ctx) {
     set.specialSign = sign
   }
   if (b.color !== undefined) set.color = cleanColor(b.color)
+  if (b.description !== undefined) set.description = String(b.description ?? '').trim().slice(0, 2000)
   if (b.sort_order !== undefined) set.sortOrder = Math.max(0, Math.min(10000, Math.floor(Number(b.sort_order) || 0)))
   const [row] = await db.update(companyCategories).set(set).where(eq(companyCategories.id, id)).returning()
   if (!row) return NextResponse.json({ error: 'Category not found' }, { status: 404 })
-  return NextResponse.json({ data: { id: row.id, title: row.title, special_sign: row.specialSign, color: row.color, sort_order: row.sortOrder } })
+  return NextResponse.json({ data: { id: row.id, title: row.title, special_sign: row.specialSign, color: row.color, description: row.description, sort_order: row.sortOrder } })
 }
 
 /** DELETE /api/company-categories/{id} - removes the category from every company that had it (admin and operations). */

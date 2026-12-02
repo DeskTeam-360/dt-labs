@@ -1432,6 +1432,8 @@ export const companyCategories = pgTable('company_categories', {
   title: varchar('title', { length: 100 }).notNull(),
   specialSign: varchar('special_sign', { length: 3 }).notNull(),
   color: varchar('color', { length: 20 }).notNull().default('#1677ff'),
+  /** What the category means; shown on the Reference page for staff. */
+  description: text('description').notNull().default(''),
   sortOrder: integer('sort_order').notNull().default(0),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
