@@ -1,11 +1,12 @@
 'use client'
 
 import { ArrowLeftOutlined, CheckCircleOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Descriptions, Image, Input, Layout, message, Select, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Descriptions, Input, Layout, message, Select, Space, Spin, Tag, Typography } from 'antd'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import LinkedNote from '@/components/content/maintenance/LinkedNote'
+import PictureViewer, { type ViewerPicture } from '@/components/content/maintenance/PictureViewer'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
 import { NEED_CHECK } from '@/lib/maintenance-sources'
@@ -32,29 +33,36 @@ type Crawl = { id: string; created_at: string; total_pages: number; broken_pages
 type Header = { company_name: string; website_url: string; website_title: string; wp_version: string | null; php_version: string | null; developer: string | null }
 
 const NA = 'N/A'
-/** A picture as a framed preview (browser or phone) cut to a fixed height; a click opens the whole picture. */
-function ShotFrame({ src, alt, mobile }: { src: string; alt: string; mobile: boolean }) {
+/** A picture as a framed preview (browser or phone) like the shared report page: cut to a fixed height with a soft fade; a click opens the whole picture. */
+function ShotFrame({ src, alt, mobile, onOpen }: { src: string; alt: string; mobile: boolean; onOpen: () => void }) {
   return (
     <div
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => e.key === 'Enter' && onOpen()}
       style={{
         position: 'relative',
         overflow: 'hidden',
         background: '#fff',
         border: mobile ? '5px solid #2b3040' : '1px solid #e5e7eb',
         borderRadius: mobile ? 22 : 10,
-        maxWidth: mobile ? 250 : undefined,
-        margin: mobile ? '4px auto 0' : '4px 0 0',
+        maxWidth: mobile ? 190 : undefined,
+        margin: mobile ? '0 auto' : 0,
       }}
     >
       {!mobile ? (
-        <div style={{ height: 22, background: '#eceef4', display: 'flex', alignItems: 'center', gap: 5, padding: '0 10px' }}>
+        <div style={{ height: 24, background: '#eceef4', display: 'flex', alignItems: 'center', gap: 5, padding: '0 10px' }}>
           {[0, 1, 2].map((k) => (
             <i key={k} style={{ width: 8, height: 8, borderRadius: '50%', background: '#c3c8d4', display: 'block' }} />
           ))}
         </div>
       ) : null}
-      <div style={{ height: mobile ? 500 : 380, overflow: 'hidden', cursor: 'zoom-in' }}>
-        <Image src={src} alt={alt} width="100%" style={{ display: 'block' }} preview={{ mask: 'View full page' }} />
+      <div style={{ height: 320, overflow: 'hidden', position: 'relative', cursor: 'zoom-in' }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={alt} loading="lazy" style={{ width: '100%', display: 'block' }} />
+        <span style={{ position: 'absolute', right: 10, bottom: 10, zIndex: 1, fontSize: 12, background: '#1677ff', color: '#fff', borderRadius: 999, padding: '4px 12px' }}>View full page</span>
+        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, background: 'linear-gradient(transparent, rgba(255,255,255,.92))', pointerEvents: 'none' }} />
       </div>
     </div>
   )
@@ -74,6 +82,7 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const [refreshingWp, setRefreshingWp] = useState(false)
   const [comparison, setComparison] = useState<{ url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string }[]>([])
   const [capturingAfter, setCapturingAfter] = useState(false)
+  const [viewer, setViewer] = useState<number | null>(null)
   const [conclusion, setConclusion] = useState('')
   const [dirty, setDirty] = useState<Set<string>>(new Set())
   const [conclusionDirty, setConclusionDirty] = useState(false)
@@ -202,6 +211,16 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const copyShare = () => navigator.clipboard.writeText(shareUrl).then(() => message.success('Link copied'), () => message.error('Could not copy the link'))
   const hasChanges = dirty.size > 0 || conclusionDirty
 
+  // Every before/after picture in one list, so the viewer can step through them.
+  const pictures: ViewerPicture[] = comparison.flatMap((c) => {
+    const dev = c.device === 'mobile' ? 'Mobile' : 'Desktop'
+    return [
+      { url: c.before, label: `${c.title} · ${dev} · Before`, mobile: c.device === 'mobile' },
+      { url: c.after, label: `${c.title} · ${dev} · After`, mobile: c.device === 'mobile' },
+    ]
+  })
+  const openPicture = (url: string) => setViewer(Math.max(0, pictures.findIndex((p) => p.url === url)))
+
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <AdminSidebar user={{ ...user, role: user.role ?? undefined }} collapsed={collapsed} onCollapse={setCollapsed} />
@@ -305,24 +324,24 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                     {comparison.length === 0 ? (
                       <Text type="secondary">No after-update pictures yet.</Text>
                     ) : (
-                      <Image.PreviewGroup>
+                      <>
                         {comparison.map((c) => (
-                          <div key={`${c.url}|${c.device}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(120px, 160px) 1fr 1fr', gap: 12, alignItems: 'start' }}>
-                            <div>
-                              <Text strong>{c.title}</Text>
-                              <div><Tag>{c.device}</Tag></div>
+                          <div key={`${c.url}|${c.device}`} style={{ border: '1px solid #e5e7eb', borderRadius: 12, padding: '16px 18px', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
+                            <div style={{ gridColumn: '1 / -1' }}>
+                              <Text strong style={{ fontSize: 15 }}>{c.title}</Text>
+                              <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>{c.device === 'mobile' ? 'Mobile' : 'Desktop'} · click a picture to look closer</Text>
                             </div>
                             <div>
-                              <Text type="secondary" style={{ fontSize: 12 }}>Before (crawl)</Text>
-                              <ShotFrame src={c.before} alt="Before" mobile={c.device === 'mobile'} />
+                              <div style={{ fontSize: 12, color: '#6b7280', textAlign: 'center', marginBottom: 6 }}>Before</div>
+                              <ShotFrame src={c.before} alt="Before" mobile={c.device === 'mobile'} onOpen={() => openPicture(c.before)} />
                             </div>
                             <div>
-                              <Text type="secondary" style={{ fontSize: 12 }}>After the update</Text>
-                              <ShotFrame src={c.after} alt="After" mobile={c.device === 'mobile'} />
+                              <div style={{ fontSize: 12, color: '#6b7280', textAlign: 'center', marginBottom: 6 }}>After</div>
+                              <ShotFrame src={c.after} alt="After" mobile={c.device === 'mobile'} onOpen={() => openPicture(c.after)} />
                             </div>
                           </div>
                         ))}
-                      </Image.PreviewGroup>
+                      </>
                     )}
                   </Space>
                 </Card>
@@ -417,6 +436,7 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
           </Space>
         </Content>
       </AdminMainColumn>
+      <PictureViewer pictures={pictures} index={viewer} onIndex={setViewer} onClose={() => setViewer(null)} />
     </Layout>
   )
 }

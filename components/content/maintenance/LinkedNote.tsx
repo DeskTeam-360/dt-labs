@@ -1,7 +1,8 @@
 'use client'
 
-import { Image } from 'antd'
+import { useState } from 'react'
 
+import PictureViewer from '@/components/content/maintenance/PictureViewer'
 import { cleanPageTitle } from '@/lib/page-title'
 
 const urlRe = /(https?:\/\/\S+)/
@@ -14,6 +15,7 @@ const imageRe = /\.(png|jpe?g|webp|gif)(\?.*)?$/i
 
 /** With `preview`, the pictures among the links are also shown as small thumbnails under the note (click one to look closer). */
 export default function LinkedNote({ text, fallbackLabel, preview = false }: { text: string; fallbackLabel?: string; preview?: boolean }) {
+  const [viewer, setViewer] = useState<number | null>(null)
   const pictures = preview ? [...new Set(text.match(/https?:\/\/\S+/g) ?? [])].filter((u) => imageRe.test(u)) : []
   return (
     <>
@@ -45,11 +47,16 @@ export default function LinkedNote({ text, fallbackLabel, preview = false }: { t
       })}
       {pictures.length > 0 ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-          <Image.PreviewGroup>
-            {pictures.map((u) => (
-              <Image key={u} src={u} alt="" width={96} height={64} style={{ objectFit: 'cover', objectPosition: 'top', borderRadius: 4, border: '1px solid #e5e7eb' }} />
-            ))}
-          </Image.PreviewGroup>
+          {pictures.map((u, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={u} src={u} alt="" loading="lazy" onClick={() => setViewer(i)} style={{ width: 96, height: 64, objectFit: 'cover', objectPosition: 'top', borderRadius: 4, border: '1px solid #e5e7eb', cursor: 'zoom-in' }} />
+          ))}
+          <PictureViewer
+            pictures={pictures.map((u) => ({ url: u, label: /mobile/i.test(u) ? 'Mobile' : 'Desktop', mobile: /mobile/i.test(u) }))}
+            index={viewer}
+            onIndex={setViewer}
+            onClose={() => setViewer(null)}
+          />
         </div>
       ) : null}
     </>
