@@ -452,6 +452,7 @@ export default function CompaniesContent({ user: currentUser }: CompaniesContent
                 />
                 <div style={{ minWidth: 220 }}>
                   <CompanyCategorySelect
+                    placeholder="Category"
                     value={filterCategories}
                     onChange={(v) => {
                       setFilterCategories(v)

@@ -8,7 +8,7 @@ import { CompanyCategoryBadgeChip } from '@/components/common/CompanyCategoryBad
 type Row = { id: string; title: string; special_sign: string; color: string }
 
 /** Pick the categories of a company (any number). Works as a Form.Item control: value is the list of category ids. */
-export default function CompanyCategorySelect({ value, onChange, disabled }: { value?: string[]; onChange?: (v: string[]) => void; disabled?: boolean }) {
+export default function CompanyCategorySelect({ value, onChange, disabled, placeholder, style }: { value?: string[]; onChange?: (v: string[]) => void; disabled?: boolean; placeholder?: string; style?: React.CSSProperties }) {
   const [rows, setRows] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -30,7 +30,10 @@ export default function CompanyCategorySelect({ value, onChange, disabled }: { v
       disabled={disabled}
       value={value}
       onChange={onChange}
-      placeholder={rows.length === 0 && !loading ? 'No categories yet (add them in Settings)' : 'No category'}
+      style={{ width: '100%', ...style }}
+      popupMatchSelectWidth={false}
+      maxTagCount="responsive"
+      placeholder={rows.length === 0 && !loading ? 'No categories yet (add them in Settings)' : (placeholder ?? 'No category')}
       options={rows.map((r) => ({
         value: r.id,
         label: r.title,
@@ -38,9 +41,9 @@ export default function CompanyCategorySelect({ value, onChange, disabled }: { v
         color: r.color,
       }))}
       optionRender={(o) => (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
           <CompanyCategoryBadgeChip sign={String(o.data.sign)} color={String(o.data.color)} />
-          {o.label}
+          {String(o.data.label)}
         </span>
       )}
       tagRender={(p) => {
