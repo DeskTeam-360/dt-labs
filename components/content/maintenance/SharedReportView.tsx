@@ -15,8 +15,11 @@ export type ViewData = {
   sections: ViewSection[]
   shots: ViewShot[]
   comparison?: ViewCompare[]
+  updates?: ViewUpdate[]
   conclusion: string
 }
+
+export type ViewUpdate = { kind: 'core' | 'plugin' | 'theme'; name: string; from: string | null; to: string | null }
 
 const ICON: Record<ViewItem['kind'], string> = { ok: '✓', issue: '!', na: '–', none: '·' }
 
@@ -24,6 +27,7 @@ const ICON: Record<ViewItem['kind'], string> = { ok: '✓', issue: '!', na: '–
 export default function SharedReportView({ data }: { data: ViewData }) {
   const { branding, meta, sections, shots, conclusion } = data
   const comparison = data.comparison ?? []
+  const updates = data.updates ?? []
   const [onlyIssues, setOnlyIssues] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
 
@@ -87,6 +91,10 @@ export default function SharedReportView({ data }: { data: ViewData }) {
         .sr-meta div span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
         .sr-meta div b { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
         .sr-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+        .sr-upd { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .sr-upd th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 16px; }
+        .sr-upd td { padding: 10px 16px; border-top: 1px solid var(--line); }
+        .sr-upd td.v { font-variant-numeric: tabular-nums; white-space: nowrap; }
         .sr-sum { padding: 20px 24px; margin-top: 14px; display: grid; gap: 14px; }
         .sr-sum-row { display: flex; flex-wrap: wrap; gap: 8px 36px; align-items: baseline; }
         .sr-big { font-size: 34px; font-weight: 700; line-height: 1; }
@@ -185,6 +193,7 @@ export default function SharedReportView({ data }: { data: ViewData }) {
         <div className="sr-nav-in">
           <a href="#checks">Checks</a>
           {shots.length > 0 ? <a href="#pictures">Pictures</a> : null}
+          {updates.length > 0 ? <a href="#updates">Updates</a> : null}
           {comparison.length > 0 ? <a href="#before-after">Before and after</a> : null}
           <a href="#comments">Comments</a>
           <label>
@@ -253,6 +262,28 @@ export default function SharedReportView({ data }: { data: ViewData }) {
                   </div>
                 </div>
               ))}
+            </div>
+          </section>
+        ) : null}
+
+        {updates.length > 0 ? (
+          <section className="sr-block" id="updates">
+            <h2>What was updated</h2>
+            <div className="sr-card" style={{ overflowX: 'auto' }}>
+              <table className="sr-upd">
+                <thead>
+                  <tr><th>Type</th><th>Name</th><th>Version</th></tr>
+                </thead>
+                <tbody>
+                  {updates.map((u, i) => (
+                    <tr key={i}>
+                      <td>{u.kind === 'core' ? 'WordPress' : u.kind === 'plugin' ? 'Plugin' : 'Theme'}</td>
+                      <td>{u.name}</td>
+                      <td className="v">{u.from === null ? `Added (${u.to ?? '?'})` : u.to === null ? `Removed (was ${u.from})` : `${u.from} → ${u.to}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
         ) : null}

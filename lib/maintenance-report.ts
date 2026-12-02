@@ -419,6 +419,65 @@ export async function fillAutoItems(reportId: string): Promise<void> {
 // ---------- reading ----------
 
 /** The report with its header facts (customer, website, WordPress and PHP versions) and its items. */
+// ---------- what was updated, and the report before this one ----------
+
+export type UpdateChange = { kind: 'core' | 'plugin' | 'theme'; name: string; from: string | null; to: string | null }
+export type UpdateSummary = { changes: UpdateChange[]; checked_at: string | null }
+
+type WpFacts = ReturnType<typeof evaluateWpSite>['facts']
+
+/**
+ * What changed on the site since the report's crawl: the crawl kept the WordPress data from before the updates, the latest report of the site is after them.
+ * Null when the report has no crawl with WordPress data, or the site is not monitored.
+ */
+export async function computeUpdateSummary(report: { crawlSessionId: string | null; websiteId: string }): Promise<UpdateSummary | null> {
+  if (!report.crawlSessionId) return null
+  const [session] = await db.select({ snap: crawlSessions.wpSnapshot }).from(crawlSessions).where(eq(crawlSessions.id, report.crawlSessionId)).limit(1)
+  const before = (session?.snap as { facts?: WpFacts } | null | undefined)?.facts ?? null
+  const [website] = await db.select({ url: companyWebsites.url }).from(companyWebsites).where(eq(companyWebsites.id, report.websiteId)).limit(1)
+  const wp = website ? await findWpSite(website.url) : undefined
+  if (!before || !wp) return null
+  const after = evaluateWpSite(wp.lastSeenAt, wp.lastReport as Record<string, unknown> | null).facts
+  const changes: UpdateChange[] = []
+  if (before.wp_version && after.wp_version && before.wp_version !== after.wp_version) changes.push({ kind: 'core', name: 'WordPress', from: before.wp_version, to: after.wp_version })
+  const diff = (kind: 'plugin' | 'theme', a: WpFacts['installed_plugins'], b: WpFacts['installed_plugins']) => {
+    if (!a || !b) return
+    const was = new Map(a.map((x) => [x.slug, x]))
+    for (const x of b) {
+      const old = was.get(x.slug)
+      if (!old) changes.push({ kind, name: x.name || x.slug, from: null, to: x.version })
+      else if (old.version !== x.version) changes.push({ kind, name: x.name || x.slug, from: old.version, to: x.version })
+    }
+    const now = new Set(b.map((x) => x.slug))
+    for (const x of a) if (!now.has(x.slug)) changes.push({ kind, name: x.name || x.slug, from: x.version, to: null })
+  }
+  diff('plugin', before.installed_plugins, after.installed_plugins)
+  diff('theme', before.installed_themes, after.installed_themes)
+  return { changes, checked_at: wp.lastSeenAt ? new Date(wp.lastSeenAt).toISOString() : null }
+}
+
+/** The status of each item (by label) in the previous report of the same website and template, to show next to this one. */
+async function previousStatuses(report: { id: string; websiteId: string; templateKey: string; periodDate: string; createdAt: Date | string }) {
+  const [prev] = await db
+    .select({ id: maintenanceReports.id, periodDate: maintenanceReports.periodDate })
+    .from(maintenanceReports)
+    .where(
+      and(
+        eq(maintenanceReports.websiteId, report.websiteId),
+        eq(maintenanceReports.templateKey, report.templateKey),
+        sql`${maintenanceReports.id} <> ${report.id}`,
+        sql`(${maintenanceReports.periodDate}, ${maintenanceReports.createdAt}) < (${report.periodDate}::date, ${new Date(report.createdAt).toISOString()}::timestamptz)`
+      )
+    )
+    .orderBy(desc(maintenanceReports.periodDate), desc(maintenanceReports.createdAt))
+    .limit(1)
+  if (!prev) return null
+  const rows = await db.select({ label: maintenanceReportItems.label, status: maintenanceReportItems.status }).from(maintenanceReportItems).where(eq(maintenanceReportItems.reportId, prev.id))
+  const statuses: Record<string, string> = {}
+  for (const r of rows) if (r.status) statuses[r.label.trim().toLowerCase()] = r.status
+  return { id: prev.id, period_date: prev.periodDate, statuses }
+}
+
 export async function loadMaintenanceReport(reportId: string) {
   const [report] = await db.select().from(maintenanceReports).where(eq(maintenanceReports.id, reportId)).limit(1)
   if (!report) return null
@@ -448,6 +507,9 @@ export async function loadMaintenanceReport(reportId: string) {
     crawls,
     wp: wpFreshness,
     comparison: await loadComparison(report.crawlSessionId),
+    // A final report keeps what was updated then; a draft shows it as of now.
+    updates: report.status === 'final' && report.updateSummary ? (report.updateSummary as UpdateSummary) : await computeUpdateSummary(report),
+    previous: await previousStatuses(report),
     branding,
     header: {
       company_name: company?.name ?? '',
@@ -479,7 +541,7 @@ export const isPrivateNote = (item: { source: string | null; autoFilled: boolean
 
 // ---------- before and after the update ----------
 
-export type ComparisonPair = { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null }
+export type ComparisonPair = { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null; after_at: string | null }
 
 const AFTER_MAX_PAGES = 4
 
@@ -492,11 +554,11 @@ export async function loadComparison(crawlSessionId: string | null): Promise<Com
   const before = await crawlShots(crawlSessionId)
   if (before.length === 0) return []
   const afterRows = await db.select().from(screenshots).where(sql`${screenshots.tags} @> ARRAY[${`after-crawl:${crawlSessionId}`}]::text[]`).orderBy(desc(screenshots.createdAt))
-  const after = new Map<string, string>()
+  const after = new Map<string, { file: string; at: string | null }>()
   for (const r of afterRows) {
     const url = (r.tags ?? []).find((t) => t.startsWith('src:'))?.slice(4) ?? r.description ?? ''
     const device = (r.tags ?? []).includes('device:mobile') ? 'mobile' : 'desktop'
-    if (!after.has(`${url}|${device}`)) after.set(`${url}|${device}`, r.fileUrl)
+    if (!after.has(`${url}|${device}`)) after.set(`${url}|${device}`, { file: r.fileUrl, at: r.createdAt ? new Date(r.createdAt).toISOString() : null })
   }
   const pages = new Set([...before].sort((x, y) => Number(y.home) - Number(x.home)).map((b) => b.url))
   const keep = new Set([...pages].slice(0, AFTER_MAX_PAGES))
@@ -506,7 +568,7 @@ export async function loadComparison(crawlSessionId: string | null): Promise<Com
     const key = `${b.url}|${b.device}`
     if (!keep.has(b.url) || seen.has(key)) continue
     seen.add(key)
-    out.push({ url: b.url, title: b.home ? 'Homepage' : cleanPageTitle(b.title, b.url), home: b.home, device: b.device, before: b.file, after: after.get(key) ?? null })
+    out.push({ url: b.url, title: b.home ? 'Homepage' : cleanPageTitle(b.title, b.url), home: b.home, device: b.device, before: b.file, after: after.get(key)?.file ?? null, after_at: after.get(key)?.at ?? null })
   }
   return out.sort((x, y) => Number(y.home) - Number(x.home) || x.title.localeCompare(y.title) || x.device.localeCompare(y.device))
 }

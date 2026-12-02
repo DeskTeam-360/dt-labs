@@ -1258,6 +1258,8 @@ export const maintenanceReports = pgTable(
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
     finalizedAt: ts('finalized_at'),
+    /** What was updated (core, plugins, themes: before -> after), kept when the report is made final. */
+    updateSummary: jsonb('update_summary'),
   },
   (t) => [index('maintenance_reports_website_idx').on(t.websiteId, t.periodDate), index('maintenance_reports_company_idx').on(t.companyId, t.periodDate)]
 )

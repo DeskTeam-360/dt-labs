@@ -1,7 +1,7 @@
 'use client'
 
-import { PlusOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, List, message, Select, Space, Tag, Typography } from 'antd'
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, List, message, Popconfirm, Select, Space, Tag, Tooltip, Typography } from 'antd'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 
@@ -89,7 +89,33 @@ export default function CrawlSessionMaintenance({ sessionId, websiteId, status }
         locale={{ emptyText: 'No reports from this crawl yet' }}
         dataSource={rows}
         renderItem={(r) => (
-          <List.Item actions={[<Button key="open" type="link" onClick={() => router.push(`/maintenance-reports/${r.id}`)}>Open</Button>]}>
+          <List.Item
+            actions={[
+              <Button key="open" type="link" onClick={() => router.push(`/maintenance-reports/${r.id}`)}>Open</Button>,
+              r.status === 'final' ? (
+                <Tooltip key="del" title="A final report is kept as history. Reopen it first to delete it.">
+                  <Button type="text" danger icon={<DeleteOutlined />} disabled />
+                </Tooltip>
+              ) : (
+                <Popconfirm
+                  key="del"
+                  title="Delete this draft report?"
+                  description="Its checklist and notes are removed. This cannot be undone."
+                  okText="Delete"
+                  okButtonProps={{ danger: true }}
+                  onConfirm={async () => {
+                    const res = await fetch(`/api/maintenance-reports/${r.id}`, { method: 'DELETE', credentials: 'include' })
+                    const j = (await res.json().catch(() => ({}))) as { error?: string }
+                    if (!res.ok) message.error(j.error || 'Could not delete the report')
+                    else message.success('Report deleted')
+                    void load()
+                  }}
+                >
+                  <Button type="text" danger icon={<DeleteOutlined />} />
+                </Popconfirm>
+              ),
+            ]}
+          >
             <Space>
               <Text strong>{r.period_date}</Text>
               <Text>{r.template_name}</Text>

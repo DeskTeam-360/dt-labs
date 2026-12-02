@@ -1,7 +1,7 @@
 'use client'
 
 import { ArrowLeftOutlined, CheckCircleOutlined, CopyOutlined, DeleteOutlined, LinkOutlined, PlusOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Descriptions, Input, Layout, message, Select, Space, Spin, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Descriptions, Input, Layout, message, Modal, Popconfirm, Select, Space, Spin, Tag, Typography } from 'antd'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
@@ -33,6 +33,38 @@ type Crawl = { id: string; created_at: string; total_pages: number; broken_pages
 type Header = { company_name: string; website_url: string; website_title: string; wp_version: string | null; php_version: string | null; developer: string | null }
 
 const NA = 'N/A'
+
+type UpdateChange = { kind: 'core' | 'plugin' | 'theme'; name: string; from: string | null; to: string | null }
+type Updates = { changes: UpdateChange[]; checked_at: string | null } | null
+type Previous = { id: string; period_date: string; statuses: Record<string, string> } | null
+
+const KIND_LABEL: Record<UpdateChange['kind'], string> = { core: 'Core', plugin: 'Plugin', theme: 'Theme' }
+
+/** Version changes as a small table: what, from, to (added and removed shown as such). */
+function UpdateList({ changes }: { changes: UpdateChange[] }) {
+  return (
+    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+      <thead>
+        <tr style={{ textAlign: 'left', color: '#6b7280' }}>
+          <th style={{ padding: '4px 8px', width: 80 }}>Type</th>
+          <th style={{ padding: '4px 8px' }}>Name</th>
+          <th style={{ padding: '4px 8px' }}>Change</th>
+        </tr>
+      </thead>
+      <tbody>
+        {changes.map((ch, i) => (
+          <tr key={i} style={{ borderTop: '1px solid #f0f0f0' }}>
+            <td style={{ padding: '4px 8px' }}>{KIND_LABEL[ch.kind]}</td>
+            <td style={{ padding: '4px 8px' }}>{ch.name}</td>
+            <td style={{ padding: '4px 8px', fontVariantNumeric: 'tabular-nums' }}>
+              {ch.from === null ? `Added (${ch.to ?? '?'})` : ch.to === null ? `Removed (was ${ch.from})` : `${ch.from} → ${ch.to}`}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
 /** A picture as a framed preview (browser or phone) like the shared report page: cut to a fixed height with a soft fade; a click opens the whole picture. */
 function ShotFrame({ src, alt, mobile, onOpen }: { src: string; alt: string; mobile: boolean; onOpen: () => void }) {
   return (
@@ -80,17 +112,21 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const [crawls, setCrawls] = useState<Crawl[]>([])
   const [wpInfo, setWpInfo] = useState<WpInfo | null>(null)
   const [refreshingWp, setRefreshingWp] = useState(false)
-  const [comparison, setComparison] = useState<{ url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null }[]>([])
+  const [comparison, setComparison] = useState<{ url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null; after_at: string | null }[]>([])
   const [capturingAfter, setCapturingAfter] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
+  const [updates, setUpdates] = useState<Updates>(null)
+  const [previous, setPrevious] = useState<Previous>(null)
   const [conclusion, setConclusion] = useState('')
   const [dirty, setDirty] = useState<Set<string>>(new Set())
   const [conclusionDirty, setConclusionDirty] = useState(false)
   const [newItem, setNewItem] = useState<Record<string, string>>({})
 
-  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[]; wp?: WpInfo | null; comparison?: { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null }[] }) => {
+  const apply = useCallback((body: { report: Report; header: Header; items: Item[]; crawls: Crawl[]; wp?: WpInfo | null; comparison?: { url: string; title: string; home: boolean; device: 'desktop' | 'mobile'; before: string; after: string | null; after_at: string | null }[] ; updates?: Updates; previous?: Previous}) => {
     setReport(body.report)
     setComparison(body.comparison ?? [])
+    setUpdates(body.updates ?? null)
+    setPrevious(body.previous ?? null)
     setWpInfo(body.wp ?? null)
     setCrawls(body.crawls ?? [])
     setHeader(body.header)
@@ -211,8 +247,32 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
   const copyShare = () => navigator.clipboard.writeText(shareUrl).then(() => message.success('Link copied'), () => message.error('Could not copy the link'))
   const hasChanges = dirty.size > 0 || conclusionDirty
 
+  const markFinal = () => {
+    const missingAfter = comparison.length > 0 && !comparison.some((c) => c.after)
+    if (!missingAfter) return void save({ status: 'final' }, 'Report finalized')
+    Modal.confirm({
+      title: 'No after-update pictures yet',
+      content: 'The customer will not see a before and after comparison. Take the after pictures first, or make the report final anyway.',
+      okText: 'Make final anyway',
+      cancelText: 'Go back',
+      onOk: () => save({ status: 'final' }, 'Report finalized'),
+    })
+  }
+
+  const deleteReport = async () => {
+    if (!report) return
+    const res = await fetch(`/api/maintenance-reports/${report.id}`, { method: 'DELETE', credentials: 'include' })
+    const j = (await res.json().catch(() => ({}))) as { error?: string }
+    if (!res.ok) return void message.error(j.error || 'Could not delete the report')
+    message.success('Report deleted')
+    router.back()
+  }
+
   // Every before/after picture in one list, so the viewer can step through them.
   const hasAfter = comparison.some((c) => c.after)
+  // The site sent newer data after the after-pictures were taken: an update done since then is not in them.
+  const lastAfter = comparison.reduce((m, c) => (c.after_at && c.after_at > m ? c.after_at : m), '')
+  const afterStale = hasAfter && !!wpInfo?.live_at && !!lastAfter && new Date(wpInfo.live_at).getTime() - new Date(lastAfter).getTime() > 10 * 60000
   const pictures: ViewerPicture[] = comparison.flatMap((c) => {
     const dev = c.device === 'mobile' ? 'Mobile' : 'Desktop'
     const out: ViewerPicture[] = [{ url: c.before, label: `${c.title} · ${dev} · Before`, mobile: c.device === 'mobile' }]
@@ -286,9 +346,20 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                     {isFinal ? (
                       <Button onClick={() => void save({ status: 'draft' }, 'Reopened as draft')}>Reopen</Button>
                     ) : (
-                      <Button icon={<CheckCircleOutlined />} loading={saving} onClick={() => void save({ status: 'final' }, 'Report finalized')}>
-                        Mark as final
-                      </Button>
+                      <>
+                        <Button icon={<CheckCircleOutlined />} loading={saving} onClick={markFinal}>
+                          Mark as final
+                        </Button>
+                        <Popconfirm
+                          title="Delete this draft report?"
+                          description="Its checklist and notes are removed. This cannot be undone."
+                          okText="Delete"
+                          okButtonProps={{ danger: true }}
+                          onConfirm={() => void deleteReport()}
+                        >
+                          <Button danger icon={<DeleteOutlined />}>Delete</Button>
+                        </Popconfirm>
+                      </>
                     )}
                   </Space>
                   {isFinal ? (
@@ -351,6 +422,11 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                                     options={[...it.options, ...(it.source ? [NEED_CHECK] : []), NA].map((o) => ({ value: o, label: o }))}
                                     onChange={(v) => change(it.id, { status: v ?? null })}
                                   />
+                                  {previous?.statuses[it.label.trim().toLowerCase()] ? (
+                                    <div style={{ fontSize: 11, color: '#8c8c8c', marginTop: 2 }} title={`Report of ${previous.period_date}`}>
+                                      Last time: {previous.statuses[it.label.trim().toLowerCase()]}
+                                    </div>
+                                  ) : null}
                                 </td>
                                 <td style={{ padding: '8px 12px' }}>
                                   {isFinal ? (
@@ -377,6 +453,18 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                   </Card>
                 ))}
 
+                {updates ? (
+                  <Card size="small" title={`What was updated (${updates.changes.length})`}>
+                    <Space orientation="vertical" size={8} style={{ width: '100%' }}>
+                      <Text type="secondary">
+                        Compares the WordPress data kept with the crawl (before) with the latest data from the site{updates.checked_at ? ` (${new Date(updates.checked_at).toLocaleString()})` : ''}.
+                        {isFinal ? ' Kept as it was when the report was made final.' : ' Press Check now on the website first if you just updated.'}
+                      </Text>
+                      {updates.changes.length === 0 ? <Text type="secondary">Nothing changed since the crawl.</Text> : <UpdateList changes={updates.changes} />}
+                    </Space>
+                  </Card>
+                ) : null}
+
                 {comparison.length > 0 ? (
                 <Card
                   size="small"
@@ -388,6 +476,14 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                   }
                 >
                   <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+                    {afterStale && !isFinal ? (
+                      <Alert
+                        type="warning"
+                        showIcon
+                        title="The site sent newer data after the after-pictures were taken"
+                        description={`After pictures: ${new Date(lastAfter).toLocaleString()}. Latest site data: ${new Date(wpInfo?.live_at as string).toLocaleString()}. If you updated something since, take the after pictures again.`}
+                      />
+                    ) : null}
                     <Text type="secondary">
                       The before pictures come from the crawl of this report. Press the button when the updates are done: it photographs the same pages again
                       (homepage first, at most four pages, desktop and mobile), which can take a couple of minutes. Press it again to retake them.

@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
 import { crawlSessions, db, maintenanceReportItems, maintenanceReports } from '@/lib/db'
-import { captureAfterUpdate, fillAutoItems, loadMaintenanceReport, newShareToken } from '@/lib/maintenance-report'
+import { captureAfterUpdate, computeUpdateSummary, fillAutoItems, loadMaintenanceReport, newShareToken } from '@/lib/maintenance-report'
 import { NEED_CHECK } from '@/lib/maintenance-sources'
 
 export const dynamic = 'force-dynamic'
@@ -35,6 +35,8 @@ const out = (d: NonNullable<Awaited<ReturnType<typeof loadMaintenanceReport>>>) 
   crawls: d.crawls,
   wp: d.wp,
   comparison: d.comparison,
+  updates: d.updates,
+  previous: d.previous,
   header: d.header,
   branding: d.branding,
   items: d.items.map((i) => ({
@@ -127,6 +129,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
     if (open.length > 0) return NextResponse.json({ error: `${open.length} item(s) still need a check: ${open.slice(0, 3).map((o) => o.label).join(', ')}${open.length > 3 ? ', ...' : ''}. Set their status first.` }, { status: 400 })
     set.status = 'final'
     set.finalizedAt = new Date()
+    set.updateSummary = await computeUpdateSummary(report)
   } else if (b.status === 'draft') {
     set.status = 'draft'
     set.finalizedAt = null
