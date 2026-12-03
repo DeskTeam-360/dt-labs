@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
+import { cache } from 'react'
 
 import LinkedNote from '@/components/content/maintenance/LinkedNote'
 import PrintButton from '@/components/content/maintenance/PrintButton'
@@ -9,12 +10,27 @@ import { cleanPageTitle } from '@/lib/page-title'
 
 export const dynamic = 'force-dynamic'
 
-// A shared report is for the customer only: keep it out of search engines.
-export const metadata: Metadata = { title: 'Website maintenance report', robots: { index: false, follow: false }, other: { 'color-scheme': 'light' } }
+// Loaded once per request, shared by the page and its title.
+const loadReport = cache((token: string) => loadSharedMaintenanceReport(token))
+
+/** The page title is also the file name the browser suggests for "Save as PDF": template, company, domain and date. */
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params
+  const data = await loadReport(token)
+  let domain = ''
+  try {
+    domain = data?.header.website_url ? new URL(data.header.website_url).hostname.replace(/^www\./, '') : ''
+  } catch {
+    domain = ''
+  }
+  const name = data ? [data.report.templateName, data.header.company_name, domain, data.report.periodDate].filter(Boolean).join(' - ').replace(/[\\/:*?"<>|]+/g, ' ') : ''
+  // A shared report is for the customer only: keep it out of search engines.
+  return { title: { absolute: name || 'Website maintenance report' }, robots: { index: false, follow: false }, other: { 'color-scheme': 'light' } }
+}
 
 export default async function SharedMaintenanceReportPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
-  const data = await loadSharedMaintenanceReport(token)
+  const data = await loadReport(token)
   if (!data) notFound()
   const { report, header, items, branding } = data
 
@@ -99,7 +115,9 @@ export default async function SharedMaintenanceReportPage({ params }: { params: 
         .report .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
         .report-footer { margin-top: 28px; padding: 22px 16px; text-align: center; color: #fff; font-size: 15px; font-weight: 600; letter-spacing: 0.02em; background: var(--primary); }
         .report td:nth-child(4), .report td:nth-child(3), .report td:first-child { text-align: center; }
-        @media print { .no-print { display: none !important; } .report { padding: 0; } .report section { break-inside: avoid; } }
+        .report-page, .report-page * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        @page { margin: 12mm 10mm; }
+        @media print { .no-print { display: none !important; } .report { padding: 0; } .report section { break-inside: auto; } .report tr, .report h2 { break-inside: avoid; } .report h2 { break-after: avoid; } .report thead { display: table-header-group; } }
       `}</style>
 
       <div className="bar">
@@ -152,6 +170,26 @@ export default async function SharedMaintenanceReportPage({ params }: { params: 
           </div>
         </section>
       ))}
+
+      {data.updates && data.updates.changes.length > 0 ? (
+        <section>
+          <h2>What was updated</h2>
+          <table>
+            <thead>
+              <tr><th style={{ width: 110 }}>Type</th><th>Name</th><th style={{ width: 240 }}>Version</th></tr>
+            </thead>
+            <tbody>
+              {data.updates.changes.map((u, i) => (
+                <tr key={i}>
+                  <td style={{ textAlign: 'center' }}>{u.kind === 'core' ? 'WordPress' : u.kind === 'plugin' ? 'Plugin' : 'Theme'}</td>
+                  <td style={{ textAlign: 'left' }}>{u.name}</td>
+                  <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>{u.from === null ? `Added (${u.to ?? '?'})` : u.to === null ? `Removed (was ${u.from})` : `${u.from} → ${u.to}`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
 
       <section>
         <h2 className="magenta">Comments from the developer</h2>
