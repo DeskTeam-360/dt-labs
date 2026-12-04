@@ -1,6 +1,6 @@
 'use client'
 
-import { Input } from 'antd'
+import { Input, message } from 'antd'
 import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useRef,useState } from 'react'
 
@@ -144,6 +144,7 @@ export default function CommentWysiwyg({
             const { url, error } = await uploadTicketImage(file, ticketIdRef.current ?? undefined)
             if (error || !url) {
               console.error('Image upload failed:', error)
+              message.error(`${file.name}: ${error ?? 'Upload failed'}`)
               return
             }
             const range = quill.getSelection(true)

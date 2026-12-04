@@ -10,6 +10,8 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '50mb',
     },
+    // The middleware runs on /api/* (uploads included) and would cut every request body at 10 MB; uploads may be up to 50 MB.
+    proxyClientMaxBodySize: '50mb',
   },
   async redirects() {
     const legacySettings = [

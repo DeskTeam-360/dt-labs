@@ -9,10 +9,28 @@
 
 import { getPublicUrl as getProviderPublicUrl } from '@/lib/storage-public-url'
 
+/** The largest file the upload accepts (the server checks it too). */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+
+const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
+
+/** A message a person can act on, for a failed upload. */
+function uploadErrorMessage(status: number, serverMessage: string | undefined, file: File): string {
+  if (status === 413) return `The file is too large (${mb(file.size)}). The limit is ${mb(MAX_UPLOAD_BYTES)}.`
+  if (status === 401 || status === 403) return 'Your session has ended. Sign in again and retry the upload.'
+  if (serverMessage) return serverMessage
+  if (status >= 500) return `The file storage did not accept the file (error ${status}). Try again in a moment.`
+  return `Upload failed (error ${status}).`
+}
+
 export async function uploadFile(
   file: File,
   path: string
 ): Promise<{ url: string | null; error: string | null }> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return { url: null, error: `The file is too large (${mb(file.size)}). The limit is ${mb(MAX_UPLOAD_BYTES)}.` }
+  }
+  if (file.size === 0) return { url: null, error: 'The file is empty.' }
   try {
     const formData = new FormData()
     formData.set('file', file)
@@ -26,17 +44,15 @@ export async function uploadFile(
     let data: Record<string, unknown> = {}
     try { data = JSON.parse(text) } catch { /* non-JSON response */ }
     if (!res.ok) {
-      const msg = (data?.error as string) || `Upload failed (HTTP ${res.status})`
-      console.error('[upload]', res.status, text)
-      return { url: null, error: msg }
+      console.error('[upload]', res.status, text.slice(0, 500))
+      return { url: null, error: uploadErrorMessage(res.status, typeof data?.error === 'string' ? data.error : undefined, file) }
     }
-    return { url: (data.url as string) ?? null, error: null }
+    if (!data.url) return { url: null, error: 'The upload finished but no file address came back. Try again.' }
+    return { url: data.url as string, error: null }
   } catch (error: unknown) {
     console.error('Failed to upload file:', error)
-    return {
-      url: null,
-      error: error instanceof Error ? error.message : 'Failed to upload file',
-    }
+    // fetch throws on a dropped connection (and on a proxy that closes it for a too large body).
+    return { url: null, error: 'The upload was interrupted. Check your connection and try again.' }
   }
 }
 
