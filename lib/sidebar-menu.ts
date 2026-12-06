@@ -31,6 +31,7 @@ const CATALOG: SidebarItemDef[] = [
   { key: '/tickets/latest', label: 'Latest tickets', section: 'work' },
   { key: '/team-pool', label: 'Team Pool', section: 'work' },
   { key: '/calendar', label: 'Calendar', section: 'work' },
+  { key: '/leave-request', label: 'Request leave', section: 'work' },
   { key: '/reference', label: 'Reference', section: 'work' },
   { key: '/tickets?ticket_type=spam', label: 'Spam', section: 'work' },
   { key: '/tickets?ticket_type=trash', label: 'Trash', section: 'work' },

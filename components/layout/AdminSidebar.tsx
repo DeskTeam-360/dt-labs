@@ -52,6 +52,7 @@ const MENU_ICONS: Record<string, React.ReactNode> = {
   '/tickets/latest': <ClockCircleOutlined />,
   '/team-pool': <TeamOutlined />,
   '/calendar': <CalendarOutlined />,
+  '/leave-request': <ScheduleOutlined />,
   '/reference': <ReadOutlined />,
   '/tickets?ticket_type=spam': <WarningOutlined />,
   '/tickets?ticket_type=trash': <DeleteOutlined />,
@@ -101,7 +102,7 @@ function selectedKeysForPathname(pathname: string | null, ticketsSearch: string)
   const settingsReport = settingsReports.find((k) => pathname === k || pathname.startsWith(`${k}/`))
   if (settingsReport) return [settingsReport]
   if (isSettingsHrefPathname(pathname)) return ['/settings']
-  const topLevel = ['/dashboard', '/my-tickets', '/my-teams', '/team-report', '/team-pool', '/calendar', '/pool-report', '/customer-time-report', '/new-customer-report', '/reports']
+  const topLevel = ['/dashboard', '/my-tickets', '/my-teams', '/team-report', '/team-pool', '/calendar', '/leave-request', '/pool-report', '/customer-time-report', '/new-customer-report', '/reports']
   const top = topLevel.find((k) => pathname === k || (k !== '/dashboard' && pathname.startsWith(`${k}/`)))
   if (top) return [top]
   const ticketsDetail = pathname.startsWith('/tickets/')
