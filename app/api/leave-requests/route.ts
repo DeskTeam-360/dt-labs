@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
@@ -6,6 +6,8 @@ import { db, leaveRequests, users } from '@/lib/db'
 import { APPROVER_ROLES, checkLeaveRange, emailApproverNewRequest, findLeaveOverlaps } from '@/lib/leave-requests'
 
 export const dynamic = 'force-dynamic'
+
+const askedIds = (r: { approverId: string; approverIds: string[] | null }) => (r.approverIds?.length ? r.approverIds : [r.approverId])
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -26,12 +28,12 @@ export async function GET(request: Request) {
   if (me.error) return me.error
   const status = new URL(request.url).searchParams.get('status')
   const mine = eq(leaveRequests.userId, me.id)
-  const asked = me.role === 'admin' ? undefined : eq(leaveRequests.approverId, me.id)
+  const asked = me.role === 'admin' ? undefined : or(eq(leaveRequests.approverId, me.id), sql`${me.id}::uuid = ANY(${leaveRequests.approverIds})`)
   const canDecide = (APPROVER_ROLES as readonly string[]).includes(me.role)
   const scope = canDecide ? (asked ? or(mine, asked) : undefined) : mine
   const where = and(scope, status ? eq(leaveRequests.status, status) : undefined)
   const rows = await db.select().from(leaveRequests).where(where).orderBy(desc(leaveRequests.createdAt)).limit(200)
-  const ids = [...new Set(rows.flatMap((r) => [r.userId, r.approverId, r.decidedBy].filter(Boolean) as string[]))]
+  const ids = [...new Set(rows.flatMap((r) => [r.userId, r.approverId, ...(r.approverIds ?? []), r.decidedBy].filter(Boolean) as string[]))]
   const names = new Map<string, string>()
   if (ids.length) for (const u of await db.select({ id: users.id, fullName: users.fullName, email: users.email }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.fullName || u.email)
   return NextResponse.json({
@@ -45,19 +47,19 @@ export async function GET(request: Request) {
       end_date: r.endDate,
       reason: r.reason,
       approver_id: r.approverId,
-      approver: names.get(r.approverId) ?? '',
+      approver: askedIds(r).map((i) => names.get(i) ?? '').filter(Boolean).join(', '),
       status: r.status,
       decided_by: r.decidedBy ? (names.get(r.decidedBy) ?? '') : null,
       decided_at: r.decidedAt ? new Date(r.decidedAt).toISOString() : null,
       decision_note: r.decisionNote,
       created_at: new Date(r.createdAt).toISOString(),
       mine: r.userId === me.id,
-      can_decide: canDecide && r.status === 'pending' && r.userId !== me.id && (me.role === 'admin' || r.approverId === me.id),
+      can_decide: canDecide && r.status === 'pending' && r.userId !== me.id && (me.role === 'admin' || askedIds(r).includes(me.id)),
     })),
   })
 }
 
-/** POST /api/leave-requests { employee_id, full_name, personal_email, from, to, reason, approver_id, confirmed } - ask an administrator or manager for leave. */
+/** POST /api/leave-requests { employee_id, full_name, personal_email, from, to, reason, approver_ids, confirmed } - ask one or more administrators or managers for leave. */
 export async function POST(request: Request) {
   const me = await staff()
   if (me.error) return me.error
@@ -75,24 +77,30 @@ export async function POST(request: Request) {
   const range = checkLeaveRange(b.from, b.to)
   if ('error' in range) return NextResponse.json({ error: range.error }, { status: 400 })
 
-  const approverId = String(b.approver_id ?? '')
-  if (approverId === me.id) return NextResponse.json({ error: 'You cannot send a request to yourself' }, { status: 400 })
-  const [approver] = await db.select({ id: users.id, fullName: users.fullName, email: users.email, role: users.role, status: users.status }).from(users).where(eq(users.id, approverId)).limit(1)
-  if (!approver || !(APPROVER_ROLES as readonly string[]).includes((approver.role ?? '').toLowerCase()) || (approver.status ?? 'active') !== 'active') {
-    return NextResponse.json({ error: 'Choose who to send the request to' }, { status: 400 })
-  }
+  const wanted = [...new Set((Array.isArray(b.approver_ids) ? b.approver_ids : b.approver_id ? [b.approver_id] : []).map(String))].slice(0, 10)
+  if (wanted.length === 0) return NextResponse.json({ error: 'Choose who to send the request to' }, { status: 400 })
+  if (wanted.includes(me.id)) return NextResponse.json({ error: 'You cannot send a request to yourself' }, { status: 400 })
+  const found = await db.select({ id: users.id, fullName: users.fullName, email: users.email, role: users.role, status: users.status }).from(users).where(inArray(users.id, wanted))
+  const approvers = wanted.map((id) => found.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u && (APPROVER_ROLES as readonly string[]).includes((u.role ?? '').toLowerCase()) && (u.status ?? 'active') === 'active')
+  if (approvers.length !== wanted.length) return NextResponse.json({ error: 'Choose who to send the request to' }, { status: 400 })
 
   const [row] = await db
     .insert(leaveRequests)
-    .values({ userId: me.id, employeeId, fullName, personalEmail, startDate: range.from, endDate: range.to, reason, approverId: approver.id })
+    .values({ userId: me.id, employeeId, fullName, personalEmail, startDate: range.from, endDate: range.to, reason, approverId: approvers[0].id, approverIds: approvers.map((a) => a.id) })
     .returning({ id: leaveRequests.id })
 
   // The request is saved; the email must not undo it.
   try {
     const overlaps = await findLeaveOverlaps(range.from, range.to, me.id)
-    await emailApproverNewRequest({ email: approver.email, name: approver.fullName || approver.email }, { id: row.id, fullName, startDate: range.from, endDate: range.to, reason }, overlaps)
+    for (const approver of approvers) {
+      try {
+        await emailApproverNewRequest({ email: approver.email, name: approver.fullName || approver.email }, { id: row.id, fullName, startDate: range.from, endDate: range.to, reason }, overlaps)
+      } catch (e) {
+        console.error('[leave] email to approver:', e)
+      }
+    }
   } catch (e) {
-    console.error('[leave] email to approver:', e)
+    console.error('[leave] overlaps:', e)
   }
   return NextResponse.json({ id: row.id }, { status: 201 })
 }

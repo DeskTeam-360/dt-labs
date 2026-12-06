@@ -1,6 +1,7 @@
 'use client'
 
-import { Alert, Button, Checkbox, DatePicker, Form, Input, Layout, message, Modal, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
+import { CalendarOutlined, SendOutlined, UserOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Checkbox, Col, DatePicker, Form, Input, Layout, message, Modal, Row, Select, Space, Table, Tabs, Tag, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -31,7 +32,7 @@ type LeaveRow = {
   mine: boolean
   can_decide: boolean
 }
-type FormValues = { employee_id: string; full_name: string; personal_email: string; range: [Dayjs, Dayjs]; reason: string; approver_id: string; confirmed: boolean }
+type FormValues = { employee_id: string; full_name: string; personal_email: string; range: [Dayjs, Dayjs]; reason: string; approver_ids: string[]; confirmed: boolean }
 
 const STATUS_COLOR: Record<LeaveRow['status'], string> = { pending: 'gold', approved: 'green', rejected: 'red', cancelled: 'default' }
 const fmtRange = (a: string, b: string) => (a === b ? a : `${a} to ${b}`)
@@ -130,14 +131,14 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
           from: ymd(v.range[0]),
           to: ymd(v.range[1]),
           reason: v.reason,
-          approver_id: v.approver_id,
+          approver_ids: v.approver_ids,
           confirmed: v.confirmed === true,
         }),
       })
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error || res.statusText)
       message.success('Request sent. You get an email when it is decided.')
-      form.resetFields(['range', 'reason', 'approver_id', 'confirmed'])
+      form.resetFields(['range', 'reason', 'approver_ids', 'confirmed'])
       setOverlaps([])
       void load()
       setTab('mine')
@@ -190,13 +191,34 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
   const statusTag = (r: LeaveRow) => <Tag color={STATUS_COLOR[r.status]}>{r.status.charAt(0).toUpperCase() + r.status.slice(1)}</Tag>
 
   const newTab = (
-    <Form form={form} layout="vertical" requiredMark={false} style={{ maxWidth: 760 }} onFinish={() => void submit()} initialValues={{ confirmed: false }}>
+    <Form form={form} layout="vertical" requiredMark={false} style={{ maxWidth: 860 }} onFinish={() => void submit()} initialValues={{ confirmed: false }}>
+      <Space orientation="vertical" size={16} style={{ width: '100%' }}>
+      <Card
+        variant="borderless"
+        style={{ borderRadius: 14, boxShadow: '0 1px 3px rgba(16,24,40,0.08)' }}
+        styles={{ header: { borderBottom: '1px solid #f0f0f5' } }}
+        title={
+          <Space size={12}>
+            <span style={{ width: 32, height: 32, borderRadius: 10, background: '#4f5bd51a', color: '#4f5bd5', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><UserOutlined /></span>
+            <span>
+              <div style={{ fontWeight: 600, lineHeight: 1.2 }}>About you</div>
+              <div style={{ fontWeight: 400, fontSize: 12, color: '#667085' }}>Who is asking</div>
+            </span>
+          </Space>
+        }
+      >
+        <Row gutter={16}>
+        <Col xs={24} md={8}>
       <Form.Item name="employee_id" label={req('Employee ID')} rules={[{ required: true, whitespace: true, message: 'Fill in your employee ID' }]}>
         <Input maxLength={50} />
       </Form.Item>
+        </Col>
+        <Col xs={24} md={8}>
       <Form.Item name="full_name" label={req('Name')} extra="Full name" rules={[{ required: true, whitespace: true, message: 'Fill in your name' }]}>
         <Input maxLength={255} />
       </Form.Item>
+        </Col>
+        <Col xs={24} md={8}>
       <Form.Item
         name="personal_email"
         label={req('Personal Email Address')}
@@ -204,6 +226,23 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
       >
         <Input maxLength={255} placeholder="name@gmail.com" />
       </Form.Item>
+        </Col>
+        </Row>
+      </Card>
+      <Card
+        variant="borderless"
+        style={{ borderRadius: 14, boxShadow: '0 1px 3px rgba(16,24,40,0.08)' }}
+        styles={{ header: { borderBottom: '1px solid #f0f0f5' } }}
+        title={
+          <Space size={12}>
+            <span style={{ width: 32, height: 32, borderRadius: 10, background: '#0e9f6e1a', color: '#0e9f6e', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><CalendarOutlined /></span>
+            <span>
+              <div style={{ fontWeight: 600, lineHeight: 1.2 }}>Days off</div>
+              <div style={{ fontWeight: 400, fontSize: 12, color: '#667085' }}>When and why</div>
+            </span>
+          </Space>
+        }
+      >
       <Form.Item name="range" label={req('What days do you request off')} rules={[{ required: true, message: 'Choose the first and the last day' }]} extra="For one day, pick the same day twice.">
         <RangePicker style={{ width: '100%' }} disabledDate={(d) => d.isBefore(dayjs().startOf('day'))} />
       </Form.Item>
@@ -224,6 +263,21 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
       <Form.Item name="reason" label={req('Reason')} rules={[{ required: true, whitespace: true, message: 'Give a reason' }]} extra="If you have a confidential reason, put it in a Google doc and share it with your TL, PM and HR.">
         <Input.TextArea rows={6} maxLength={5000} showCount />
       </Form.Item>
+      </Card>
+      <Card
+        variant="borderless"
+        style={{ borderRadius: 14, boxShadow: '0 1px 3px rgba(16,24,40,0.08)' }}
+        styles={{ header: { borderBottom: '1px solid #f0f0f5' } }}
+        title={
+          <Space size={12}>
+            <span style={{ width: 32, height: 32, borderRadius: 10, background: '#d977061a', color: '#d97706', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}><SendOutlined /></span>
+            <span>
+              <div style={{ fontWeight: 600, lineHeight: 1.2 }}>Send it</div>
+              <div style={{ fontWeight: 400, fontSize: 12, color: '#667085' }}>Confirm and choose who decides</div>
+            </span>
+          </Space>
+        }
+      >
       <Form.Item
         name="confirmed"
         valuePropName="checked"
@@ -232,8 +286,9 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
       >
         <Checkbox>Yes, no other team member takes a day off that day</Checkbox>
       </Form.Item>
-      <Form.Item name="approver_id" label={req('Sent to')} rules={[{ required: true, message: 'Choose who to send it to' }]} extra="The administrator or manager who decides your request.">
+      <Form.Item name="approver_ids" label={req('Sent to')} rules={[{ required: true, message: 'Choose who to send it to' }]} extra="One or more administrators or managers. Whoever decides first settles the request.">
         <Select
+          mode="multiple"
           showSearch
           allowClear
           placeholder="Please pick"
@@ -250,9 +305,11 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
           }}
         />
       </Form.Item>
-      <Button type="primary" htmlType="submit" loading={submitting} shape="round" size="large">
-        Submit
+      </Card>
+      <Button type="primary" htmlType="submit" loading={submitting} shape="round" size="large" icon={<SendOutlined />}>
+        Submit request
       </Button>
+      </Space>
     </Form>
   )
 

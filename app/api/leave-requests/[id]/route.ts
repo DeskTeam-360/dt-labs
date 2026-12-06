@@ -38,7 +38,7 @@ export async function PATCH(request: Request, ctx: Ctx) {
   }
 
   if (req.userId === meId) return NextResponse.json({ error: 'You cannot decide your own request' }, { status: 403 })
-  if (role !== 'admin' && req.approverId !== meId) return NextResponse.json({ error: 'This request was sent to someone else' }, { status: 403 })
+  if (role !== 'admin' && req.approverId !== meId && !(req.approverIds ?? []).includes(meId)) return NextResponse.json({ error: 'This request was sent to someone else' }, { status: 403 })
   if (action === 'reject' && !note) return NextResponse.json({ error: 'Give a short reason for the rejection' }, { status: 400 })
 
   const approved = action === 'approve'
