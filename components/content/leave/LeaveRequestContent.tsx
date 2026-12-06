@@ -322,16 +322,27 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
     { title: 'Reason', dataIndex: 'reason', ellipsis: true },
     {
       title: 'Status',
-      width: 150,
-      render: (_: unknown, r: LeaveRow) => (
-        <Space orientation="vertical" size={0}>
-          {statusTag(r)}
-          {r.status === 'pending' && r.approved_by.length > 0 ? <Text type="success" style={{ fontSize: 12 }}>Approved by {r.approved_by.join(', ')}</Text> : null}
-          {r.status === 'pending' && r.waiting_for.length > 0 && r.approved_by.length > 0 ? <Text type="secondary" style={{ fontSize: 12 }}>Waiting for {r.waiting_for.join(', ')}</Text> : null}
-          {r.decided_by ? <Text type="secondary" style={{ fontSize: 12 }}>by {r.decided_by}</Text> : null}
-          {r.decision_note ? <Text type="secondary" style={{ fontSize: 12 }}>{r.decision_note}</Text> : null}
-        </Space>
-      ),
+      width: 320,
+      render: (_: unknown, r: LeaveRow) => {
+        const progress = r.status === 'pending' && (r.approved_by.length > 0 || r.waiting_for.length > 1)
+        return (
+          <Space orientation="vertical" size={4} style={{ width: '100%' }}>
+            {statusTag(r)}
+            {progress ? (
+              <div style={{ fontSize: 12, lineHeight: 1.6 }}>
+                {r.approved_by.map((n) => (
+                  <div key={`a-${n}`} style={{ color: '#17803d' }}>✓ {n} approved</div>
+                ))}
+                {r.waiting_for.map((n) => (
+                  <div key={`w-${n}`} style={{ color: '#8c6d1f' }}>○ Waiting for {n}</div>
+                ))}
+              </div>
+            ) : null}
+            {r.decided_by ? <Text type="secondary" style={{ fontSize: 12 }}>{r.status === 'cancelled' ? 'Cancelled' : r.status === 'approved' ? 'Last approval' : 'Decided'} by {r.decided_by}</Text> : null}
+            {r.decision_note ? <Text type="secondary" style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>&ldquo;{r.decision_note}&rdquo;</Text> : null}
+          </Space>
+        )
+      },
     },
     {
       title: '',

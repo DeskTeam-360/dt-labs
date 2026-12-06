@@ -135,8 +135,22 @@ const button = (href: string, label: string, color: string) => `<a href="${href}
 /** To the person asked: who wants which days, why, who else is off, and buttons that open the request in the app (sign-in needed). */
 export async function emailApproverNewRequest(approver: { email: string; name: string }, r: { id: string; fullName: string; startDate: string; endDate: string; reason: string }, overlaps: LeaveOverlap[]) {
   const link = `${siteUrl()}/leave-request?request=${r.id}`
-  const warn = overlaps.length
-    ? `<p style="background:#fff7e6;border:1px solid #ffd591;border-radius:8px;padding:10px 12px"><b>Heads up:</b> ${overlaps.map((o) => `${escapeHtml(o.name)} is ${o.pending ? 'also asking for' : 'off'} ${escapeHtml(fmtRange(o.from, o.to))}`).join('; ')}.</p>`
+  // One row per colleague, with all of their days together.
+  const byPerson = new Map<string, { name: string; days: string[]; pending: boolean }>()
+  for (const o of overlaps) {
+    const e = byPerson.get(o.user_id) ?? { name: o.name, days: [], pending: true }
+    e.days.push(fmtRange(o.from, o.to))
+    if (!o.pending) e.pending = false
+    byPerson.set(o.user_id, e)
+  }
+  const cell = 'padding:7px 10px;border-top:1px solid #f5dfb4;vertical-align:top'
+  const warn = byPerson.size
+    ? `<div style="background:#fff7e6;border:1px solid #ffd591;border-radius:10px;padding:12px 14px;margin:14px 0">` +
+      `<div style="font-weight:700;color:#ad6800;margin-bottom:6px">${byPerson.size} ${byPerson.size === 1 ? 'colleague is' : 'colleagues are'} also off in these days</div>` +
+      `<table style="border-collapse:collapse;width:100%;font-size:13px">${[...byPerson.values()]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((e) => `<tr><td style="${cell};font-weight:600;white-space:nowrap">${escapeHtml(e.name)}</td><td style="${cell}">${e.days.map(escapeHtml).join('<br>')}${e.pending ? ' <span style="color:#ad6800">(request waiting)</span>' : ''}</td></tr>`)
+        .join('')}</table></div>`
     : ''
   await sendHtmlEmail(
     approver.email,
