@@ -1060,6 +1060,7 @@ export const leaveRequests = pgTable(
     reason: text('reason').notNull(),
     approverId: uuid('approver_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     approverIds: uuid('approver_ids').array().notNull().default([]),
+    approvedBy: uuid('approved_by').array().notNull().default([]),
     /** pending | approved | rejected | cancelled */
     status: varchar('status', { length: 20 }).notNull().default('pending'),
     decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),

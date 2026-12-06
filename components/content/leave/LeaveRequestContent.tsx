@@ -24,6 +24,8 @@ type LeaveRow = {
   end_date: string
   reason: string
   approver: string
+  approved_by: string[]
+  waiting_for: string[]
   status: 'pending' | 'approved' | 'rejected' | 'cancelled'
   decided_by: string | null
   decision_note: string | null
@@ -156,7 +158,8 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
       message.error(j.error || 'Could not save')
       return false
     }
-    message.success(action === 'approve' ? 'Approved. It is now in the calendar and team availability.' : action === 'reject' ? 'Rejected' : 'Cancelled')
+    if (action === 'approve' && j.status === 'pending') message.success(`Your approval is saved. Waiting for ${(j.waiting_for ?? []).join(', ')}.`)
+    else message.success(action === 'approve' ? 'Approved. It is now in the calendar and team availability.' : action === 'reject' ? 'Rejected' : 'Cancelled')
     void load()
     return true
   }
@@ -323,6 +326,8 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
       render: (_: unknown, r: LeaveRow) => (
         <Space orientation="vertical" size={0}>
           {statusTag(r)}
+          {r.status === 'pending' && r.approved_by.length > 0 ? <Text type="success" style={{ fontSize: 12 }}>Approved by {r.approved_by.join(', ')}</Text> : null}
+          {r.status === 'pending' && r.waiting_for.length > 0 && r.approved_by.length > 0 ? <Text type="secondary" style={{ fontSize: 12 }}>Waiting for {r.waiting_for.join(', ')}</Text> : null}
           {r.decided_by ? <Text type="secondary" style={{ fontSize: 12 }}>by {r.decided_by}</Text> : null}
           {r.decision_note ? <Text type="secondary" style={{ fontSize: 12 }}>{r.decision_note}</Text> : null}
         </Space>

@@ -20,7 +20,7 @@ async function staff() {
 }
 
 /**
- * GET /api/leave-requests - the requests you made, and (administrators, operations, managers) the ones asked of you; administrators see all of them.
+ * GET /api/leave-requests - the requests you made, and (administrators, operations, managers) only the ones sent to you.
  * ?status=pending narrows the list.
  */
 export async function GET(request: Request) {
@@ -28,12 +28,12 @@ export async function GET(request: Request) {
   if (me.error) return me.error
   const status = new URL(request.url).searchParams.get('status')
   const mine = eq(leaveRequests.userId, me.id)
-  const asked = me.role === 'admin' ? undefined : or(eq(leaveRequests.approverId, me.id), sql`${me.id}::uuid = ANY(${leaveRequests.approverIds})`)
+  const asked = or(eq(leaveRequests.approverId, me.id), sql`${me.id}::uuid = ANY(${leaveRequests.approverIds})`)
   const canDecide = (APPROVER_ROLES as readonly string[]).includes(me.role)
   const scope = canDecide ? (asked ? or(mine, asked) : undefined) : mine
   const where = and(scope, status ? eq(leaveRequests.status, status) : undefined)
   const rows = await db.select().from(leaveRequests).where(where).orderBy(desc(leaveRequests.createdAt)).limit(200)
-  const ids = [...new Set(rows.flatMap((r) => [r.userId, r.approverId, ...(r.approverIds ?? []), r.decidedBy].filter(Boolean) as string[]))]
+  const ids = [...new Set(rows.flatMap((r) => [r.userId, r.approverId, ...(r.approverIds ?? []), ...(r.approvedBy ?? []), r.decidedBy].filter(Boolean) as string[]))]
   const names = new Map<string, string>()
   if (ids.length) for (const u of await db.select({ id: users.id, fullName: users.fullName, email: users.email }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.fullName || u.email)
   return NextResponse.json({
@@ -49,12 +49,14 @@ export async function GET(request: Request) {
       approver_id: r.approverId,
       approver: askedIds(r).map((i) => names.get(i) ?? '').filter(Boolean).join(', '),
       status: r.status,
+      approved_by: (r.approvedBy ?? []).map((i) => names.get(i) ?? '').filter(Boolean),
+      waiting_for: r.status === 'pending' ? askedIds(r).filter((i) => !(r.approvedBy ?? []).includes(i)).map((i) => names.get(i) ?? '').filter(Boolean) : [],
       decided_by: r.decidedBy ? (names.get(r.decidedBy) ?? '') : null,
       decided_at: r.decidedAt ? new Date(r.decidedAt).toISOString() : null,
       decision_note: r.decisionNote,
       created_at: new Date(r.createdAt).toISOString(),
       mine: r.userId === me.id,
-      can_decide: canDecide && r.status === 'pending' && r.userId !== me.id && (me.role === 'admin' || askedIds(r).includes(me.id)),
+      can_decide: canDecide && r.status === 'pending' && r.userId !== me.id && askedIds(r).includes(me.id) && !(r.approvedBy ?? []).includes(me.id),
     })),
   })
 }

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
@@ -11,14 +11,13 @@ type Ctx = { params: Promise<{ id: string }> }
 
 /**
  * PATCH /api/leave-requests/{id} { action: 'approve' | 'reject' | 'cancel', note? }
- * The person asked (or an administrator) approves or rejects a pending request; approving puts the leave in the team calendar and in team availability.
+ * Only the people it was sent to approve or rejects a pending request; approving puts the leave in the team calendar and in team availability.
  * The person who asked can cancel their own pending request.
  */
 export async function PATCH(request: Request, ctx: Ctx) {
   const session = await auth()
   if (!session?.user?.id) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const meId = session.user.id
-  const role = ((session.user as { role?: string }).role ?? '').toLowerCase()
   const { id } = await ctx.params
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
 
@@ -38,10 +37,25 @@ export async function PATCH(request: Request, ctx: Ctx) {
   }
 
   if (req.userId === meId) return NextResponse.json({ error: 'You cannot decide your own request' }, { status: 403 })
-  if (role !== 'admin' && req.approverId !== meId && !(req.approverIds ?? []).includes(meId)) return NextResponse.json({ error: 'This request was sent to someone else' }, { status: 403 })
+  if (req.approverId !== meId && !(req.approverIds ?? []).includes(meId)) return NextResponse.json({ error: 'This request was sent to someone else' }, { status: 403 })
   if (action === 'reject' && !note) return NextResponse.json({ error: 'Give a short reason for the rejection' }, { status: 400 })
 
   const approved = action === 'approve'
+  const needed = req.approverIds?.length ? req.approverIds : [req.approverId]
+  // Sent to several people: every one of them has to approve. Save this approval first; the leave is applied with the last one.
+  if (approved) {
+    const [saved] = await db
+      .update(leaveRequests)
+      .set({ approvedBy: sql`array_append(${leaveRequests.approvedBy}, ${meId}::uuid)` })
+      .where(and(eq(leaveRequests.id, id), eq(leaveRequests.status, 'pending'), sql`NOT (${meId}::uuid = ANY(${leaveRequests.approvedBy}))`))
+      .returning({ approvedBy: leaveRequests.approvedBy })
+    if (!saved) return NextResponse.json({ error: 'You already approved this request, or it was just decided' }, { status: 409 })
+    const waiting = needed.filter((i) => !saved.approvedBy.includes(i))
+    if (waiting.length > 0) {
+      const rows = await db.select({ fullName: users.fullName, email: users.email }).from(users).where(inArray(users.id, waiting))
+      return NextResponse.json({ ok: true, status: 'pending', waiting_for: rows.map((u) => u.fullName || u.email) })
+    }
+  }
   // Claim the decision first so two clicks cannot approve twice.
   const [claimed] = await db
     .update(leaveRequests)
@@ -58,7 +72,10 @@ export async function PATCH(request: Request, ctx: Ctx) {
     } catch (e) {
       console.error('[leave] apply:', e)
       // Not applied: put it back so it can be approved again instead of being approved on paper only.
-      await db.update(leaveRequests).set({ status: 'pending', decidedBy: null, decidedAt: null, decisionNote: null }).where(eq(leaveRequests.id, id))
+      await db
+        .update(leaveRequests)
+        .set({ status: 'pending', decidedBy: null, decidedAt: null, decisionNote: null, approvedBy: sql`array_remove(${leaveRequests.approvedBy}, ${meId}::uuid)` })
+        .where(eq(leaveRequests.id, id))
       return NextResponse.json({ error: 'Could not put the leave in the calendar. Nothing was changed; try again.' }, { status: 500 })
     }
   }
