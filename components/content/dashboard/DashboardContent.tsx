@@ -15,6 +15,7 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { UserTimeSummary } from '@/app/api/users/time-summary/route'
+import CaseStudyReleaseBanner from '@/components/dashboard/CaseStudyReleaseBanner'
 import DashboardAnnouncementsSection from '@/components/dashboard/DashboardAnnouncementsSection'
 import DashboardHourlyActivityCard from '@/components/dashboard/DashboardHourlyActivityCard'
 import DashboardTeamClocks from '@/components/dashboard/DashboardTeamClocks'
@@ -292,6 +293,7 @@ export default function DashboardContent({ user }: DashboardContentProps) {
         </div>
 
         <InactiveAssigneesBanner />
+        <CaseStudyReleaseBanner />
         <DashboardAnnouncementsSection />
         <DashboardTeamLeave />
 

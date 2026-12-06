@@ -18,6 +18,7 @@ import {
   MenuUnfoldOutlined,
   ProfileOutlined,
   ReadOutlined,
+  SafetyCertificateOutlined,
   ScheduleOutlined,
   SettingOutlined,
   TeamOutlined,
@@ -60,6 +61,7 @@ const MENU_ICONS: Record<string, React.ReactNode> = {
   '/team-report': <BarChartOutlined />,
   '/reports': <FundOutlined />,
   '/settings/team-availability': <FieldTimeOutlined />,
+  '/settings/quality-reports': <SafetyCertificateOutlined />,
   '/pool-report': <ContainerOutlined />,
   '/customer-time-report': <ProfileOutlined />,
   '/settings/customer-weekly-recap': <ScheduleOutlined />,
@@ -96,9 +98,9 @@ function selectedKeysForPathname(pathname: string | null, ticketsSearch: string)
     return ['/tickets']
   }
   if (pathname === '/tickets/latest') return ['/tickets/latest']
-  if (pathname === '/reference' || pathname.startsWith('/reference/')) return ['/reference']
+  if (pathname === '/reference' || pathname.startsWith('/reference/') || pathname.startsWith('/case-studies')) return ['/reference']
   if (pathname === '/projects' || pathname.startsWith('/projects/')) return ['/projects']
-  const settingsReports = ['/settings/team-availability', '/settings/customer-weekly-recap', '/settings/company-log', '/settings/recap-snapshots']
+  const settingsReports = ['/settings/team-availability', '/settings/quality-reports', '/settings/customer-weekly-recap', '/settings/company-log', '/settings/recap-snapshots']
   const settingsReport = settingsReports.find((k) => pathname === k || pathname.startsWith(`${k}/`))
   if (settingsReport) return [settingsReport]
   if (isSettingsHrefPathname(pathname)) return ['/settings']

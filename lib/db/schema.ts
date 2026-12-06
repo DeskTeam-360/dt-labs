@@ -11,6 +11,7 @@ import {
   numeric,
   pgTable,
   primaryKey,
+  smallint,
   text,
   time,
   timestamp,
@@ -1476,4 +1477,65 @@ export const companyCategoryLinks = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.companyId, t.categoryId] }), index('company_category_links_category_idx').on(t.categoryId)]
+)
+
+/** A real event written up as a lesson for the team (blog). Shown under Reference to staff only. */
+export const caseStudies = pgTable(
+  'case_studies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: varchar('title', { length: 300 }).notNull(),
+    content: text('content').notNull().default(''),
+    tags: text('tags').array().notNull().default([]),
+    /** The days the event happened */
+    incidentFrom: date('incident_from'),
+    incidentTo: date('incident_to'),
+    releaseDate: date('release_date'),
+    /** draft | published | trash */
+    status: varchar('status', { length: 20 }).notNull().default('draft'),
+    thumbnailUrl: text('thumbnail_url'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /** Name of the AI assistant when it was written through the API */
+    createdVia: varchar('created_via', { length: 60 }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('case_studies_status_release_idx').on(t.status, t.releaseDate), index('case_studies_incident_idx').on(t.incidentFrom, t.incidentTo)]
+)
+
+/** Who opened which case study, for the administrators' "read / not read" view. */
+export const caseStudyReads = pgTable(
+  'case_study_reads',
+  {
+    caseStudyId: uuid('case_study_id').notNull().references(() => caseStudies.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    firstReadAt: ts('first_read_at').notNull().defaultNow(),
+    lastReadAt: ts('last_read_at').notNull().defaultNow(),
+    readCount: integer('read_count').notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.caseStudyId, t.userId] })]
+)
+
+/** A mistake by a team member, rated 1 (light) to 9 (heavy). Never deleted, only cancelled. */
+export const qualityReports = pgTable(
+  'quality_reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'restrict' }),
+    ticketId: integer('ticket_id'),
+    severity: smallint('severity').notNull(),
+    reason: text('reason').notNull(),
+    /** technical | late | non_technical | other */
+    category: varchar('category', { length: 20 }).notNull().default('technical'),
+    /** The day the mistake happened (may be before the day it was written down) */
+    incidentDate: date('incident_date').notNull(),
+    /** active | cancelled */
+    status: varchar('status', { length: 20 }).notNull().default('active'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+    cancelledBy: uuid('cancelled_by').references(() => users.id, { onDelete: 'set null' }),
+    cancelledAt: ts('cancelled_at'),
+    cancelReason: text('cancel_reason'),
+  },
+  (t) => [index('quality_reports_user_idx').on(t.userId, t.incidentDate), index('quality_reports_ticket_idx').on(t.ticketId), index('quality_reports_date_idx').on(t.incidentDate)]
 )

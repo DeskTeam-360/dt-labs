@@ -112,6 +112,45 @@ Rules:
 - Errors: \`400\` (missing \`note\` or \`via\`, unknown \`job_type\`), \`404\` (ticket not found, or no running timer of the owner on it), \`409\` (the timer was already stopped).
 `
 
+const CASE_STUDY_SKILL = `## Write and read case studies (scope \`case-studies:write\`)
+
+A case study is a real event, from one date to another, written up as a lesson for the team. Staff read them under Reference > Case studies; customers never see them. It works as the person who owns the key (administrators, operations and managers only).
+
+\`\`\`
+GET   /api/case-studies?q=&tag=a,b&from=YYYY-MM-DD&to=YYYY-MM-DD&status=draft|published|trash
+GET   /api/case-studies/{id}
+POST  /api/case-studies    { "title", "content", "tags", "incident_from", "incident_to", "release_date", "status", "thumbnail_url", "via": "Claude" }
+PATCH /api/case-studies/{id}   any of the POST fields
+\`\`\`
+
+- \`content\` is HTML for the same editor people use in the app: \`<p>\`, \`<h2>\`, \`<h3>\`, \`<ul>\`, \`<ol>\`, \`<li>\`, \`<strong>\`, \`<em>\`, \`<a href>\`, \`<blockquote>\`. Scripts and styles are removed.
+- \`tags\` is a list of short words, or one text split by commas (at most 20).
+- \`incident_from\` / \`incident_to\` are the first and last day of the event (YYYY-MM-DD); the end may not be before the start.
+- \`release_date\`: staff see it from that day, and the dashboard tells them on the first day.
+- \`status\`: \`draft\` (default, only writers see it), \`published\`, or \`trash\` (removed from the list; PATCH it back to restore).
+- \`thumbnail_url\` is an http(s) address of an image.
+
+Rules:
+- Only write when the user asked, and use only facts the user gave you or that you read from tickets. Never invent what happened.
+- Create it as a \`draft\` and let the user publish it, unless they said to publish.
+- Check the list first so you do not make a duplicate; use PATCH to change an existing one.
+- Errors: \`400\` (no title, bad date, end before start), \`403\` (not allowed to write), \`404\` (not found).
+`
+
+const QUALITY_SKILL = `## Read quality records (scope \`quality:read\`, administrators only)
+
+\`\`\`
+GET /api/quality-reports?user_email=&ticket_id=&category=technical|late|non_technical|other&from=YYYY-MM-DD&to=YYYY-MM-DD&status=active|cancelled
+\`\`\`
+
+Mistakes recorded about team members: \`category\` (technical, late, non_technical, other), \`severity\` 1 (light) to 9 (heavy), \`reason\`, \`incident_date\` (the day it happened), optional \`ticket_id\`, and \`status\` (a cancelled record stays listed with who cancelled it and why). The answer also has a recap per person (count, average and highest severity, mistakes in the last 30 days).
+
+Rules:
+- Read only. Records are written and cancelled in the app.
+- These are about people: share them only with the administrator who asked, and do not copy them into tickets or notes.
+- Separately, any ticket read through a key (\`ticket-detail:read\`) includes \`quality_reminders\` when the key's owner made recorded mistakes in the last 30 days. Read them and avoid repeating them.
+`
+
 const IMPORT_SKILL = `## Import tickets from Freshdesk or the FD Archive (scope \`tickets:import\`)
 
 \`\`\`
@@ -503,6 +542,25 @@ export const API_SCOPES: ApiScope[] = [
     skill: TIMER_SKILL,
   },
   {
+    key: 'case-studies:write',
+    label: 'Case studies (read and write)',
+    description: 'List, read, create and edit case studies (the team blog under Reference). Administrators, operations and managers only.',
+    endpoints: [
+      { method: 'GET', path: '/api/case-studies', summary: 'List and filter case studies' },
+      { method: 'GET', path: '/api/case-studies/{id}', summary: 'Read one case study' },
+      { method: 'POST', path: '/api/case-studies', summary: 'Create a case study (draft by default)' },
+      { method: 'PATCH', path: '/api/case-studies/{id}', summary: 'Edit, publish or trash a case study' },
+    ],
+    skill: CASE_STUDY_SKILL,
+  },
+  {
+    key: 'quality:read',
+    label: 'Quality records (read)',
+    description: 'Read the recorded quality mistakes of team members and their recap. Administrators only.',
+    endpoints: [{ method: 'GET', path: '/api/quality-reports', summary: 'Quality records and the recap per person' }],
+    skill: QUALITY_SKILL,
+  },
+  {
     key: 'tickets:update',
     label: 'Change tickets (write)',
     description: 'Change a ticket\'s status, assignees, skills, tags or due date as the key owner, with the usual notifications and activity log. Marked "via API" with the name of the AI.',
@@ -544,9 +602,11 @@ export function isApiScope(v: unknown): v is string {
 const STAFF_SCOPES = ['tickets:read', 'ticket-detail:read', 'companies:read', 'calendar:read', 'notes:write', 'time:write']
 export function allowedScopesForRole(role: string | null | undefined): string[] {
   const r = (role ?? '').toLowerCase()
-  if (['admin', 'operations'].includes(r)) return API_SCOPE_KEYS
+  if (r === 'admin') return API_SCOPE_KEYS
   // Importing from Freshdesk is for admins and operations only.
-  return r === 'manager' ? API_SCOPE_KEYS.filter((k) => k !== 'tickets:import') : STAFF_SCOPES
+  // Quality records are for administrators only.
+  if (r === 'operations') return API_SCOPE_KEYS.filter((k) => k !== 'quality:read')
+  return r === 'manager' ? API_SCOPE_KEYS.filter((k) => k !== 'tickets:import' && k !== 'quality:read') : STAFF_SCOPES
 }
 
 /** Calls per hour a connection may make: agents 50, managers and operations 100, admins 200 (unknown roles 50). */

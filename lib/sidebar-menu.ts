@@ -39,6 +39,7 @@ const CATALOG: SidebarItemDef[] = [
   { key: '/team-report', label: 'Team Report', section: 'team' },
   { key: '/reports', label: 'Time Report', section: 'team' },
   { key: '/settings/team-availability', label: 'Team Availability', section: 'team' },
+  { key: '/settings/quality-reports', label: 'Quality Reports', section: 'team' },
   { key: '/pool-report', label: 'Pool Report', section: 'customers' },
   { key: '/customer-time-report', label: 'Customer Report', section: 'customers' },
   { key: '/settings/customer-weekly-recap', label: 'Customer Weekly Recap', section: 'customers' },
@@ -62,6 +63,7 @@ function allowed(key: string, r: string): boolean {
       return canAccessMyTeams(r)
     case '/team-report':
     case '/reports':
+    case '/settings/quality-reports':
       return canAccessTeams(r)
     case '/settings/team-availability':
       return canManageTeamAvailability(r)

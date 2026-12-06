@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 
 import { GET as calendarEventsGet } from '@/app/api/calendar/events/route'
 import { GET as calendarStatusGet } from '@/app/api/calendar/user-status/route'
+import { GET as caseStudyGet, PATCH as caseStudyPatch } from '@/app/api/case-studies/[id]/route'
+import { GET as caseStudiesGet, POST as caseStudiesPost } from '@/app/api/case-studies/route'
+import { GET as qualityReportsGet } from '@/app/api/quality-reports/route'
 import { GET as catalogGet } from '@/app/api/v1/catalog/route'
 import { GET as companiesGet } from '@/app/api/v1/companies/route'
 import { POST as fdImportPost } from '@/app/api/v1/freshdesk/import-tickets/route'
@@ -60,6 +63,11 @@ const HANDLERS: Record<string, Handler> = {
   update_ticket: ticketPatch,
   create_ticket: ticketsPost,
   import_freshdesk_tickets: fdImportPost,
+  get_quality_reports: qualityReportsGet,
+  list_case_studies: caseStudiesGet,
+  get_case_study: caseStudyGet,
+  create_case_study: caseStudiesPost,
+  update_case_study: caseStudyPatch,
 }
 
 async function callTool(request: Request, params: Record<string, unknown> | undefined) {

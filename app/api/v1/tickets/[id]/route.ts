@@ -16,6 +16,7 @@ import {
   ticketTypes,
   users,
 } from '@/lib/db'
+import { qualityReminders } from '@/lib/quality-reports'
 import { reportedDurationSeconds } from '@/lib/time-tracker-reported'
 import { isUserInactive } from '@/lib/user-status'
 
@@ -163,6 +164,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     }))
   }
 
+  // Read through an API key (MCP): remind the key owner of their own recorded mistakes of the last 30 days.
+  const quality = request.headers.get('authorization') ? await qualityReminders(me.id).catch(() => null) : null
+
   return NextResponse.json({
     ticket: {
       id: t.id,
@@ -191,6 +195,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         .map((p) => ({ full_name: p.fullName ?? p.email, email: p.email, tracked_hours: hours(bySeconds.get(p.id) ?? 0) }))
         .sort((a, b) => b.tracked_hours - a.tracked_hours),
     },
+    ...(quality ? { quality_reminders: quality } : {}),
     ...(comments ? { comments_total: commentsTotal, comments_shown: comments.length, comments } : {}),
   })
 }

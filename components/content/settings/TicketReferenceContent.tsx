@@ -2,9 +2,11 @@
 
 import { EyeOutlined, ReadOutlined } from '@ant-design/icons'
 import { Card, Collapse, Empty, Layout, Spin, Switch, Tabs, Typography } from 'antd'
+import { useSearchParams } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 
 import { CompanyCategoryBadgeChip } from '@/components/common/CompanyCategoryBadges'
+import CaseStudiesList from '@/components/content/case-studies/CaseStudiesList'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
 import { sanitizeRichHtml } from '@/lib/sanitize-rich-html'
@@ -216,6 +218,7 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
   const [viewAsClient, setViewAsClient] = useState(false)
 
   const isCustomer = (currentUser.role ?? '').toLowerCase() === 'customer'
+  const startTab = useSearchParams().get('tab') ?? 'faq'
   const showClientView = isCustomer || viewAsClient
 
   useEffect(() => {
@@ -336,6 +339,7 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
     ...(isCustomer
       ? []
       : [
+          { key: 'case-studies', label: 'Case studies', children: <CaseStudiesList /> },
           {
             key: 'company-categories',
             label: 'Company categories',
@@ -384,7 +388,7 @@ export default function TicketReferenceContent({ user: currentUser }: TicketRefe
               entries (staff also see what each company category means) visible to your role. Ticket attributes are maintained in Settings; FAQ content is edited under
               Settings → Knowledge Base.
             </Paragraph>
-            <Tabs items={tabItems} />
+            <Tabs items={tabItems} defaultActiveKey={startTab} />
 
         </Content>
       </AdminMainColumn>

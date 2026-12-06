@@ -65,6 +65,7 @@ import dayjs from 'dayjs'
 
 import DateDisplay from '@/components/common/DateDisplay'
 import { SpaNavLink } from '@/components/common/SpaNavLink'
+import TicketQualityReports from '@/components/content/quality/TicketQualityReports'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
 import { TabActivity, TabChecklist, TabGeneral, TabScreenshots, TabTimeTracker } from '@/components/ticket/detail'
@@ -2053,6 +2054,9 @@ export default function TicketDetailContent({
                                         />
                                     ),
                                 },
+                                ...(['admin', 'manager'].includes(((currentUser as { role?: string }).role ?? '').toLowerCase())
+                                    ? [{ key: 'quality', label: 'Quality', children: <TicketQualityReports ticketId={displayTicket.id} /> }]
+                                    : []),
                                 {
                                     key: 'activity',
                                     label: 'Activity log',
