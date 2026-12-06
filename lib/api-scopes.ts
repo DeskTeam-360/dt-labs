@@ -90,6 +90,28 @@ const AI_MARKING_CREATE = `**You are an AI assistant, so everything you create m
 - Always send \`via\` with your own name as the user knows it (for example \`"Claude"\`, \`"ChatGPT"\`, \`"Gemini"\`). It is required; the call fails without it.
 - The description then ends with "Created via <your name> (API)", and the ticket's history shows it was created through the API by that assistant. Do not add that line yourself, and never write as if a person typed it.`
 
+const TIMER_SKILL = `## Start and stop the time tracker (scope \`time:write\`)
+
+It works as the person who owns the key, on their own timers only: the hours count in their time reports like any other tracked time.
+
+\`\`\`
+GET  /api/v1/timer/active
+POST /api/v1/tickets/{id}/timer/start   { "job_type": "<slug, optional>", "via": "Claude" }
+POST /api/v1/tickets/{id}/timer/stop    { "note": "What was done in this session", "session_id": "<optional>", "via": "Claude" }
+\`\`\`
+
+- \`GET /timer/active\` lists the owner's running timers (\`session_id\`, \`ticket_id\`, \`started_at\`, \`duration_seconds\` so far) and the \`job_types\` a timer can be started with.
+- \`start\` begins a timer on a ticket the owner can see. Timers on different tickets may run at the same time (as in the app). If the owner already has a running timer on that ticket, it is returned with \`already_running: true\` and no second one is made.
+- \`stop\` ends the owner's running timer on that ticket. A **work note is required** (what was done), as in the app. If more than one timer runs on the ticket, send \`session_id\`.
+- \`via\` is required on start and stop: your name as an AI assistant.
+
+Rules:
+- Only start or stop a timer when the user asked you to. Never leave a timer running on your own: when the user says they are done, stop it.
+- Before you start a timer, check \`GET /timer/active\` and tell the user if another timer is already running.
+- Write the stop note from what the user told you, in plain text. Do not invent work that was not described.
+- Errors: \`400\` (missing \`note\` or \`via\`, unknown \`job_type\`), \`404\` (ticket not found, or no running timer of the owner on it), \`409\` (the timer was already stopped).
+`
+
 const IMPORT_SKILL = `## Import tickets from Freshdesk or the FD Archive (scope \`tickets:import\`)
 
 \`\`\`
@@ -470,6 +492,17 @@ export const API_SCOPES: ApiScope[] = [
     skill: NOTES_SKILL,
   },
   {
+    key: 'time:write',
+    label: 'Start and stop the time tracker (write)',
+    description: 'Start and stop the time tracker on tickets as the key owner, and list their running timers. A work note is required when stopping.',
+    endpoints: [
+      { method: 'GET', path: '/api/v1/timer/active', summary: 'Running timers of the key owner and the job types' },
+      { method: 'POST', path: '/api/v1/tickets/{id}/timer/start', summary: 'Start the time tracker on a ticket' },
+      { method: 'POST', path: '/api/v1/tickets/{id}/timer/stop', summary: 'Stop a running timer (work note required)' },
+    ],
+    skill: TIMER_SKILL,
+  },
+  {
     key: 'tickets:update',
     label: 'Change tickets (write)',
     description: 'Change a ticket\'s status, assignees, skills, tags or due date as the key owner, with the usual notifications and activity log. Marked "via API" with the name of the AI.',
@@ -508,7 +541,7 @@ export function isApiScope(v: unknown): v is string {
  * they cannot see colleagues' workload or hours, and cannot change or create tickets (those send emails to customers).
  * Managers, operations and admins may have every access. An unknown role gets the agent's list.
  */
-const STAFF_SCOPES = ['tickets:read', 'ticket-detail:read', 'companies:read', 'calendar:read', 'notes:write']
+const STAFF_SCOPES = ['tickets:read', 'ticket-detail:read', 'companies:read', 'calendar:read', 'notes:write', 'time:write']
 export function allowedScopesForRole(role: string | null | undefined): string[] {
   const r = (role ?? '').toLowerCase()
   if (['admin', 'operations'].includes(r)) return API_SCOPE_KEYS

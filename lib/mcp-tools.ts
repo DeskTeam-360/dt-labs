@@ -223,6 +223,36 @@ export const MCP_TOOLS: McpTool[] = [
     required: ['id', 'text'],
   },
   {
+    name: 'get_active_timers',
+    description: 'The time tracker timers that are running now for the key owner (on any ticket), and the job types a timer can be started with. Check this before starting a timer.',
+    scope: 'time:write',
+    method: 'GET',
+    path: '/api/v1/timer/active',
+    props: {},
+  },
+  {
+    name: 'start_timer',
+    description:
+      'CHANGES DATA. Start the time tracker on a ticket for the key owner; the hours count in their time reports. Only when the user asked. Check get_active_timers first and say if another timer is already running. If one is already running on this ticket it is returned instead of making a second.',
+    scope: 'time:write',
+    method: 'POST',
+    path: '/api/v1/tickets/{id}/timer/start',
+    pathParams: ['id'],
+    props: { id: ticketId, job_type: str('A job type slug from get_active_timers (optional)'), via },
+    required: ['id'],
+  },
+  {
+    name: 'stop_timer',
+    description:
+      'CHANGES DATA. Stop the key owner\'s running timer on a ticket. A work note is required: what was done in this session, from what the user told you (never invented). Show the user the note and wait for their yes first.',
+    scope: 'time:write',
+    method: 'POST',
+    path: '/api/v1/tickets/{id}/timer/stop',
+    pathParams: ['id'],
+    props: { id: ticketId, note: str('What was done in this session, plain text, up to 2000 characters'), session_id: str('Only when more than one timer runs on the ticket (see get_active_timers)'), via },
+    required: ['id', 'note'],
+  },
+  {
     name: 'update_ticket',
     description:
       'CHANGES DATA and can email people. Change a ticket: status, due date, assignees, skills or tags. Lists add or remove, never replace. Closing a ticket sends the usual closing email and assigning notifies the person. Show the user exactly what will change and wait for their yes. Tags and skills must already exist (see get_catalog).',
