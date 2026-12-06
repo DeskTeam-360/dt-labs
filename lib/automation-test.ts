@@ -3,7 +3,7 @@ import { eq, inArray } from 'drizzle-orm'
 import { companies, db, tags, teams, tickets, ticketStatuses, ticketTypes, users } from '@/lib/db'
 
 import type { AutomationActions } from './automation-actions-types'
-import { AUTOMATION_REAL_SENDER } from './automation-constants'
+import { AUTOMATION_ALL, AUTOMATION_REAL_SENDER } from './automation-constants'
 import { conditionLeafPasses, conditionsPass, describeLeaf, loadAutomationTicketContext, type TicketContext } from './automation-engine'
 import type { OurCondition, OurConditionGroup, OurConditionLeaf } from './condition-builder-utils'
 import { detectRealSender } from './email-real-sender'
@@ -48,6 +48,23 @@ async function describeActions(actions: AutomationActions, ctx: TicketContext): 
   const out: string[] = []
   const name = async <T extends { id: unknown }>(rows: T[], pick: (r: T) => string) => (rows[0] ? pick(rows[0]) : 'unknown')
 
+  if (actions.clear_team) out.push('Team is cleared')
+  if (actions.clear_company) out.push('Company is cleared')
+  if (actions.clear_contact) out.push('Contact is cleared')
+  if (actions.remove_assignee_ids?.length) {
+    if (actions.remove_assignee_ids.includes(AUTOMATION_ALL)) out.push('Remove all agents')
+    else {
+      const r = await db.select({ name: users.fullName, email: users.email }).from(users).where(inArray(users.id, actions.remove_assignee_ids))
+      out.push(`Remove agents: ${r.map((x) => x.name || x.email).join(', ')}`)
+    }
+  }
+  if (actions.remove_tag_ids?.length) {
+    if (actions.remove_tag_ids.includes(AUTOMATION_ALL)) out.push('Remove all tags')
+    else {
+      const r = await db.select({ name: tags.name }).from(tags).where(inArray(tags.id, actions.remove_tag_ids))
+      out.push(`Remove tags: ${r.map((x) => x.name).join(', ')}`)
+    }
+  }
   if (actions.team_id) {
     const r = await db.select({ id: teams.id, name: teams.name }).from(teams).where(eq(teams.id, actions.team_id)).limit(1)
     out.push(`Team becomes ${await name(r, (x) => x.name)}`)

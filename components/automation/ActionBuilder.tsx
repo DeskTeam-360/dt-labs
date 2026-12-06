@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 
 import CommentWysiwyg from '@/components/ticket/detail/CommentWysiwyg'
 import type { AutomationActions } from '@/lib/automation-actions-types'
-import { AUTOMATION_REAL_SENDER } from '@/lib/automation-constants'
+import { AUTOMATION_ALL, AUTOMATION_REAL_SENDER } from '@/lib/automation-constants'
 
 type ActionType =
   | 'team_id'
@@ -20,6 +20,11 @@ type ActionType =
   | 'tag_ids'
   | 'add_note'
   | 'add_checklist_items'
+  | 'clear_team'
+  | 'clear_company'
+  | 'clear_contact'
+  | 'remove_assignee_ids'
+  | 'remove_tag_ids'
 
 interface LookupData {
   companies: { id: string; name: string }[]
@@ -50,7 +55,15 @@ const ACTION_LABELS: Record<ActionType, string> = {
   tag_ids: 'Add Tags',
   add_note: 'Add Note',
   add_checklist_items: 'Add Checklist',
+  clear_team: 'Clear Team',
+  clear_company: 'Clear Company',
+  clear_contact: 'Clear Contact',
+  remove_assignee_ids: 'Remove Agent(s)',
+  remove_tag_ids: 'Remove Tags',
 }
+
+/** Actions that take something away; shown after the ones that set or add. */
+const CLEAR_KEYS: ActionType[] = ['clear_team', 'clear_company', 'clear_contact', 'remove_assignee_ids', 'remove_tag_ids']
 
 interface ActionBuilderProps {
   value?: AutomationActions | null
@@ -84,6 +97,7 @@ export default function ActionBuilder({ value, onChange = () => {} }: ActionBuil
     'tag_ids',
     'add_note',
     'add_checklist_items',
+    ...CLEAR_KEYS,
   ]
 
   const shownKeys = ORDERED_ACTION_KEYS.filter(
@@ -132,6 +146,10 @@ export default function ActionBuilder({ value, onChange = () => {} }: ActionBuil
       ;(next as Record<string, unknown>).ticket_type = 'support'
     } else if (type === 'priority') {
       ;(next as Record<string, unknown>).priority = 0
+    } else if (type === 'clear_team' || type === 'clear_company' || type === 'clear_contact') {
+      ;(next as Record<string, unknown>)[type] = true
+    } else if (type === 'remove_assignee_ids' || type === 'remove_tag_ids') {
+      ;(next as Record<string, unknown>)[type] = []
     } else {
       ;(next as Record<string, unknown>)[type] = ''
     }
@@ -162,6 +180,7 @@ export default function ActionBuilder({ value, onChange = () => {} }: ActionBuil
       'tag_ids',
       'add_note',
       'add_checklist_items',
+      ...CLEAR_KEYS,
     ] as ActionType[]
   ).filter((t) => !shownKeys.includes(t))
 
@@ -344,6 +363,45 @@ export default function ActionBuilder({ value, onChange = () => {} }: ActionBuil
                     value={(actions as Record<string, unknown>).tag_ids as string[] | undefined}
                     onChange={(v) => update('tag_ids', v?.length ? v : undefined)}
                     options={lookup.tags.map((t) => ({ value: t.id, label: t.name }))}
+                  />
+                )}
+                {(type === 'clear_team' || type === 'clear_company' || type === 'clear_contact') && (
+                  <div style={{ fontSize: 12, color: 'var(--ant-color-text-description)' }}>
+                    {type === 'clear_team' && 'The ticket is taken out of its team.'}
+                    {type === 'clear_company' && 'The ticket is taken out of its company.'}
+                    {type === 'clear_contact' && 'The ticket has no contact; email replies no longer go to a person.'}{' '}
+                    If the same rule also sets a new value, the new value wins.
+                  </div>
+                )}
+                {type === 'remove_assignee_ids' && (
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    showSearch
+                    filterOption={(input, option) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
+                    placeholder="Select agent(s) to remove"
+                    style={{ width: '100%' }}
+                    value={(actions as Record<string, unknown>).remove_assignee_ids as string[] | undefined}
+                    onChange={(v) => update('remove_assignee_ids', v?.length ? (v.includes(AUTOMATION_ALL) ? [AUTOMATION_ALL] : v) : undefined)}
+                    options={[
+                      { value: AUTOMATION_ALL, label: 'All agents' },
+                      ...(lookup.users ?? [])
+                        .filter((u) => u.id && (u as { role?: string }).role?.toLowerCase() !== 'customer')
+                        .map((u) => ({ value: u.id, label: u.full_name || u.email || u.id })),
+                    ]}
+                  />
+                )}
+                {type === 'remove_tag_ids' && (
+                  <Select
+                    mode="multiple"
+                    allowClear
+                    showSearch
+                    filterOption={(input, option) => (option?.label ?? '').toLowerCase().includes(input.toLowerCase())}
+                    placeholder="Select tags to remove"
+                    style={{ width: '100%' }}
+                    value={(actions as Record<string, unknown>).remove_tag_ids as string[] | undefined}
+                    onChange={(v) => update('remove_tag_ids', v?.length ? (v.includes(AUTOMATION_ALL) ? [AUTOMATION_ALL] : v) : undefined)}
+                    options={[{ value: AUTOMATION_ALL, label: 'All tags' }, ...lookup.tags.map((t) => ({ value: t.id, label: t.name }))]}
                   />
                 )}
                 {type === 'add_note' && (

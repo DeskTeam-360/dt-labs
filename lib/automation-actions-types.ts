@@ -31,6 +31,16 @@ export interface AutomationActions {
   add_note_user_id?: string
   /** Add checklist items (array of titles) */
   add_checklist_items?: string[]
+  /** Take the ticket out of its team */
+  clear_team?: boolean
+  /** Take the ticket out of its company */
+  clear_company?: boolean
+  /** Remove the ticket contact (who email replies go to) */
+  clear_contact?: boolean
+  /** Remove these agents from the ticket (user uuids); AUTOMATION_ALL means every agent */
+  remove_assignee_ids?: string[]
+  /** Remove these tags from the ticket (tag uuids); AUTOMATION_ALL means every tag */
+  remove_tag_ids?: string[]
   /** Legacy: assign group name (maps to team by name if needed) */
   assign_group?: string
 }

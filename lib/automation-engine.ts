@@ -3,7 +3,7 @@
  * created, updated, or when a new comment/reply/note is added.
  */
 import bcrypt from 'bcryptjs'
-import { and, desc, eq, ilike, or } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, or } from 'drizzle-orm'
 
 import { keepActiveUserIds } from '@/lib/active-users'
 import { sendAutomationLog } from '@/lib/automation-log-webhook'
@@ -25,7 +25,7 @@ import {
 } from '@/lib/db'
 
 import type { AutomationActions } from './automation-actions-types'
-import { AUTOMATION_NOTE_USER_ID, AUTOMATION_REAL_SENDER } from './automation-constants'
+import { AUTOMATION_ALL, AUTOMATION_NOTE_USER_ID, AUTOMATION_REAL_SENDER } from './automation-constants'
 import type { OurCondition, OurConditionGroup, OurConditionLeaf } from './condition-builder-utils'
 import { bumpTicketDataVersion } from './firebase/ticket-sync-server'
 import { diffTicketSnapshots, enrichActivityEntityLabels, loadTicketActivitySnapshot, logTicketActivity } from './ticket-activity-log'
@@ -543,6 +543,10 @@ export async function runAutomationRules(
         .limit(1)
       if (st) updates.status = st.slug
     }
+    // Removals first, so a rule can clear a value and then set a new one.
+    if (actions.clear_team) updates.teamId = null
+    if (actions.clear_company) updates.companyId = null
+    if (actions.clear_contact) updates.contactUserId = null
     if (actions.team_id) {
       const [tm] = await db.select({ id: teams.id }).from(teams).where(eq(teams.id, actions.team_id)).limit(1)
       if (tm) updates.teamId = tm.id
@@ -584,6 +588,8 @@ export async function runAutomationRules(
     const willMutateTicket =
       Object.keys(updates).length > 0 ||
       Boolean(actions.tag_ids?.length) ||
+      Boolean(actions.remove_tag_ids?.length) ||
+      Boolean(actions.remove_assignee_ids?.length) ||
       useSupportQueueReorder
     const beforeAuto = willMutateTicket ? await loadTicketActivitySnapshot(ctx.id) : null
 
@@ -600,6 +606,24 @@ export async function runAutomationRules(
         }
       })
       requestBump()
+    }
+
+    if (actions.remove_tag_ids?.length) {
+      const all = actions.remove_tag_ids.includes(AUTOMATION_ALL)
+      const gone = await db
+        .delete(ticketTags)
+        .where(all ? eq(ticketTags.ticketId, ctx.id) : and(eq(ticketTags.ticketId, ctx.id), inArray(ticketTags.tagId, actions.remove_tag_ids)))
+        .returning({ tagId: ticketTags.tagId })
+      if (gone.length > 0) requestBump()
+    }
+
+    if (actions.remove_assignee_ids?.length) {
+      const all = actions.remove_assignee_ids.includes(AUTOMATION_ALL)
+      const gone = await db
+        .delete(ticketAssignees)
+        .where(all ? eq(ticketAssignees.ticketId, ctx.id) : and(eq(ticketAssignees.ticketId, ctx.id), inArray(ticketAssignees.userId, actions.remove_assignee_ids)))
+        .returning({ userId: ticketAssignees.userId })
+      if (gone.length > 0) requestBump()
     }
 
     if (actions.tag_ids?.length) {
