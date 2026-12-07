@@ -1,10 +1,11 @@
 'use client'
 
 import { ArrowDownOutlined, ArrowLeftOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined, SaveOutlined, UploadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Flex, Input, Layout, message, Modal, Popconfirm, Radio, Select, Space, Spin, Switch, Typography, Upload } from 'antd'
+import { Alert, Button, Card, Flex, Input, Layout, message, Modal, Popconfirm, Radio, Select, Space, Spin, Switch, Tabs, Typography, Upload } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 
 import { SpaNavLink } from '@/components/common/SpaNavLink'
+import MaintenanceSourcesLegend from '@/components/content/maintenance/MaintenanceSourcesLegend'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
 import { DEFAULT_BRANDING, MAINTENANCE_SOURCES } from '@/lib/maintenance-sources'
@@ -218,6 +219,13 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
               <Text type="secondary">The checklist and the header and footer of the website maintenance reports. Changes apply to new reports; items of a report that was already made stay as they were.</Text>
             </div>
 
+            <Tabs
+              items={[
+                {
+                  key: 'templates',
+                  label: 'Templates',
+                  children: (
+                    <Space orientation="vertical" size="large" style={{ width: '100%' }}>
             <Flex gap={8} align="center" wrap>
               <Text strong>Template</Text>
               <Select
@@ -322,6 +330,12 @@ export default function MaintenanceTemplatesContent({ user }: { user: { id: stri
                 </Space>
               </Space>
             )}
+                    </Space>
+                  ),
+                },
+                { key: 'legend', label: 'Automatic sources', children: <MaintenanceSourcesLegend /> },
+              ]}
+            />
 
             <Modal
               title="New template"

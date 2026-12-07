@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Col, Drawer, Empty, Flex, Layout, message, Popconfirm, Row, Select, Space, Statistic, Table, Tag, Tooltip, Typography } from 'antd'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -161,7 +161,10 @@ export default function WpMonitorContent({ user }: { user: SessionUser }) {
                   <Title level={2} style={{ margin: '8px 0 0' }}>WordPress monitoring</Title>
                   <Text type="secondary">Sites report every hour. This server also opens each site every few minutes. Add a site from Company, Websites.</Text>
                 </div>
-                <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>Refresh</Button>
+                <Space>
+                  <Button icon={<DownloadOutlined />} href="/api/wp-monitor/plugin">Download plugin</Button>
+                  <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>Refresh</Button>
+                </Space>
               </Flex>
             </div>
 

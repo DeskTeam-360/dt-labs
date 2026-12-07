@@ -72,9 +72,9 @@ function zipOne(name: string, data: Buffer): Buffer {
   return Buffer.concat([localPart, centralPart, end])
 }
 
-/** GET /api/wp-monitor/plugin - the DeskTeam360 Monitor plugin as a zip, ready for WordPress "Upload plugin" (admin only). */
+/** GET /api/wp-monitor/plugin - the DeskTeam360 Monitor plugin as a zip, ready for WordPress "Upload plugin" (admin, operations, manager). The file holds no keys: each site gets its own key when it is registered. */
 export async function GET() {
-  const g = await wpGate({ adminOnly: true })
+  const g = await wpGate()
   if ('error' in g) return g.error
   let source: Buffer
   try {

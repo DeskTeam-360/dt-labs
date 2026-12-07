@@ -1,5 +1,6 @@
 'use client'
 
+import { DownloadOutlined } from '@ant-design/icons'
 import { Button, Layout, message, Segmented, Space, Table, Tag, Typography } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import Link from 'next/link'
@@ -125,9 +126,12 @@ export default function MaintenanceOverviewContent({ user }: { user: { id: strin
       <AdminMainColumn collapsed={collapsed} user={user}>
         <Content style={{ padding: 24, margin: '0 auto', width: '100%', maxWidth: 1300 }}>
           <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
-            <div>
-              <Title level={2} style={{ margin: 0 }}>Website maintenance</Title>
-              <Text type="secondary">{counts.due} due or without a report, {counts.draft} draft(s) waiting for a person. Start a report from a website in its company, under Websites.</Text>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start', justifyContent: 'space-between' }}>
+              <div>
+                <Title level={2} style={{ margin: 0 }}>Website maintenance</Title>
+                <Text type="secondary">{counts.due} due or without a report, {counts.draft} draft(s) waiting for a person. Start a report from a website in its company, under Websites.</Text>
+              </div>
+              <Button icon={<DownloadOutlined />} href="/api/wp-monitor/plugin" title="Install it in WordPress under Plugins, Add New, Upload Plugin">Download WordPress plugin</Button>
             </div>
             <Segmented
               value={filter}
