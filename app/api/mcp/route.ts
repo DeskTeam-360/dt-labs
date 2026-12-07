@@ -13,7 +13,10 @@ import { GET as suggestGet } from '@/app/api/v1/team-load/suggest/route'
 import { GET as activityGet } from '@/app/api/v1/tickets/[id]/activity/route'
 import { POST as notePost } from '@/app/api/v1/tickets/[id]/notes/route'
 import { GET as ticketGet, PATCH as ticketPatch } from '@/app/api/v1/tickets/[id]/route'
+import { POST as timerStartPost } from '@/app/api/v1/tickets/[id]/timer/start/route'
+import { POST as timerStopPost } from '@/app/api/v1/tickets/[id]/timer/stop/route'
 import { GET as ticketsGet, POST as ticketsPost } from '@/app/api/v1/tickets/route'
+import { GET as timerActiveGet } from '@/app/api/v1/timer/active/route'
 import { GET as usersGet } from '@/app/api/v1/users/route'
 import { GET as userWorkGet } from '@/app/api/v1/users/work/route'
 import { GET as teamWorkGet } from '@/app/api/v1/work/route'
@@ -60,6 +63,9 @@ const HANDLERS: Record<string, Handler> = {
   get_calendar: calendarEventsGet,
   get_person_availability: calendarStatusGet,
   add_note: notePost,
+  get_active_timers: timerActiveGet,
+  start_timer: timerStartPost,
+  stop_timer: timerStopPost,
   update_ticket: ticketPatch,
   create_ticket: ticketsPost,
   import_freshdesk_tickets: fdImportPost,
