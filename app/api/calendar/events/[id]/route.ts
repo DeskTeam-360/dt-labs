@@ -3,8 +3,9 @@ import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
 import { isAdminOrOperations } from '@/lib/auth-utils'
-import { calendarEvents, db } from '@/lib/db'
+import { calendarEvents, db, leaveRequests } from '@/lib/db'
 import { removeLinkedGoogleEvents, syncLinkedGoogleEvents } from '@/lib/google-calendar'
+import { undoLeaveOfEvent } from '@/lib/leave-requests'
 
 import { parseEventBody } from '../route'
 
@@ -23,6 +24,8 @@ export async function PATCH(request: Request, ctx: Ctx) {
   const { id } = await ctx.params
   const [cur] = await db.select().from(calendarEvents).where(eq(calendarEvents.id, id)).limit(1)
   if (!cur) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const [linked] = await db.select({ id: leaveRequests.id }).from(leaveRequests).where(eq(leaveRequests.calendarEventId, id)).limit(1)
+  if (linked) return NextResponse.json({ error: 'This entry comes from a leave request: delete it and add it again' }, { status: 400 })
   const parsed = parseEventBody((await request.json().catch(() => ({}))) as Record<string, unknown>, false)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const end = parsed.values.endDate ?? cur.endDate
@@ -40,6 +43,8 @@ export async function DELETE(_request: Request, ctx: Ctx) {
   const { id } = await ctx.params
   // Remove it from the Google Calendars it was sent to before the links disappear with the entry.
   await removeLinkedGoogleEvents(id).catch(() => {})
+  const session = await auth()
+  await undoLeaveOfEvent(id, session!.user!.id!)
   await db.delete(calendarEvents).where(eq(calendarEvents.id, id))
   return NextResponse.json({ ok: true })
 }

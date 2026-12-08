@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const role = ((session.user as { role?: string }).role ?? '').toLowerCase()
     const from = q.get('from') ?? ''
     const to = q.get('to') ?? ''
-    if (!['admin', 'operations', 'manager'].includes(role) || !isValidYmd(from) || !isValidYmd(to) || to < from) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
+    if (!['admin', 'operations'].includes(role) || !isValidYmd(from) || !isValidYmd(to) || to < from) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
     return NextResponse.json({ data: await findLeaveOverlaps(from, to, forUser) })
   }
   const range = checkLeaveRange(q.get('from'), q.get('to'))

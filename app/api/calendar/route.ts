@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import type { CalendarEventOut } from '@/lib/calendar-events'
 import { loadCalendarEntries } from '@/lib/calendar-query'
-import { calendarGoogleLinks, companies, db, tickets } from '@/lib/db'
+import { calendarGoogleLinks, companies, db, leaveRequests, tickets, users } from '@/lib/db'
 
 export const dynamic = 'force-dynamic'
 
@@ -52,7 +52,16 @@ export async function GET(request: Request) {
 
   const events: CalendarEventOut[] = entries.events.map((e) => ({ ...e, synced: mySynced.has(e.id) }))
 
+  const manager = ['admin', 'operations'].includes(role)
+  // Leave still waiting for a decision: your own, or everybody's for administrators and operations.
+  const pending = await db
+    .select({ r: leaveRequests, name: users.fullName, email: users.email })
+    .from(leaveRequests)
+    .innerJoin(users, eq(leaveRequests.userId, users.id))
+    .where(and(eq(leaveRequests.status, 'pending'), lte(leaveRequests.startDate, to), gte(leaveRequests.endDate, from), manager ? undefined : eq(leaveRequests.userId, session.user.id)))
+
   return NextResponse.json({
+    pending: pending.map((p) => ({ id: p.r.id, user_id: p.r.userId, name: p.name || p.email, leave_type: p.r.leaveType, start_date: p.r.startDate, end_date: p.r.endDate, reason: p.r.reason, mine: p.r.userId === session.user!.id })),
     tickets: rows.map((r) => ({
       id: r.id,
       title: r.title,
@@ -63,7 +72,7 @@ export async function GET(request: Request) {
     })),
     holidays: entries.holidays,
     events,
-    can_edit: ['admin', 'operations'].includes(role),
+    can_edit: manager,
   })
 }
 

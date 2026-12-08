@@ -1047,30 +1047,27 @@ export const calendarEvents = pgTable(
   (t) => [index('calendar_events_range_idx').on(t.startDate, t.endDate)]
 )
 
-/** A request for days off: asked of one administrator or manager; approving puts it in the calendar and team availability. */
+/** Days off asked from the Calendar. Administrators and operations (HR) decide; their own entries are approved at once. */
 export const leaveRequests = pgTable(
   'leave_requests',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-    employeeId: varchar('employee_id', { length: 50 }).notNull(),
-    fullName: varchar('full_name', { length: 255 }).notNull(),
-    personalEmail: varchar('personal_email', { length: 255 }).notNull(),
+    /** annual | block | sick | special */
+    leaveType: varchar('leave_type', { length: 20 }).notNull(),
     startDate: date('start_date').notNull(),
     endDate: date('end_date').notNull(),
-    reason: text('reason').notNull(),
-    approverId: uuid('approver_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-    approverIds: uuid('approver_ids').array().notNull().default([]),
-    approvedBy: uuid('approved_by').array().notNull().default([]),
+    reason: text('reason').notNull().default(''),
     /** pending | approved | rejected | cancelled */
     status: varchar('status', { length: 20 }).notNull().default('pending'),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
     decidedAt: ts('decided_at'),
     decisionNote: text('decision_note'),
     calendarEventId: uuid('calendar_event_id'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [index('leave_requests_user_idx').on(t.userId, t.createdAt), index('leave_requests_approver_idx').on(t.approverId, t.status), index('leave_requests_range_idx').on(t.startDate, t.endDate)]
+  (t) => [index('leave_requests_user_idx').on(t.userId, t.createdAt), index('leave_requests_status_idx').on(t.status), index('leave_requests_range_idx').on(t.startDate, t.endDate)]
 )
 
 /** The Google account a person connected to push calendar entries to their own Google Calendar. */

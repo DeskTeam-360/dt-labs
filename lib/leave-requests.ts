@@ -2,11 +2,15 @@ import { and, eq, gte, inArray, lte, ne, or, sql } from 'drizzle-orm'
 
 import { calendarEvents, db, holidays, leaveRequests, userDailyCapacity, users } from '@/lib/db'
 import { pushEventsForUser } from '@/lib/google-calendar'
+import { leaveLabel } from '@/lib/leave-types'
 import { escapeHtml, sendHtmlEmail, siteUrl } from '@/lib/plain-email'
-import { addDaysYmd, CAPACITY_REASONS, defaultCapacityFor, isEmployedOn, isValidYmd, listYmd, wibTodayYmd } from '@/lib/user-capacity'
+import { addDaysYmd, defaultCapacityFor, isEmployedOn, isValidYmd, listYmd, wibTodayYmd } from '@/lib/user-capacity'
 
-/** People a leave request can be sent to. */
-export const APPROVER_ROLES = ['admin', 'operations', 'manager'] as const
+/** Administrators and operations (HR): they decide requests, see them all, and may enter leave for anyone. */
+export const APPROVER_ROLES = ['admin', 'operations'] as const
+export const isLeaveManager = (role: string) => (APPROVER_ROLES as readonly string[]).includes(role)
+/** How far back leave can still be entered (sick days are often written down afterwards). */
+const MAX_BACK_DAYS = 31
 export const MAX_LEAVE_DAYS = 62
 
 export type LeaveOverlap = { user_id: string; name: string; from: string; to: string; source: 'calendar' | 'availability' | 'request'; pending?: boolean }
@@ -15,7 +19,7 @@ export type LeaveOverlap = { user_id: string; name: string; from: string; to: st
 export function checkLeaveRange(from: unknown, to: unknown): { error: string } | { from: string; to: string } {
   if (!isValidYmd(from) || !isValidYmd(to)) return { error: 'Choose the first and the last day' }
   if (to < from) return { error: 'The last day is before the first day' }
-  if (from < wibTodayYmd()) return { error: 'The leave cannot start in the past' }
+  if (from < addDaysYmd(wibTodayYmd(), -MAX_BACK_DAYS)) return { error: `Leave cannot start more than ${MAX_BACK_DAYS} days ago` }
   if (listYmd(from, to).length > MAX_LEAVE_DAYS) return { error: `Leave can be at most ${MAX_LEAVE_DAYS} days in one request` }
   return { from, to }
 }
@@ -84,7 +88,7 @@ export async function findLeaveOverlaps(from: string, to: string, excludeUserId:
 }
 
 /** Marks the working days of a range as leave (0 hours) in team availability, the same way an administrator does there. */
-async function markLeaveInAvailability(userId: string, from: string, to: string, by: string) {
+async function markLeaveInAvailability(userId: string, from: string, to: string, by: string, reason: 'leave' | 'sick') {
   const [u] = await db.select({ id: users.id, status: users.status, joinedAt: users.joinedAt, leftAt: users.leftAt }).from(users).where(eq(users.id, userId)).limit(1)
   if (!u) return 0
   const holiRows = await db.select({ d: holidays.holidayDate }).from(holidays).where(and(gte(holidays.holidayDate, from), lte(holidays.holidayDate, to)))
@@ -93,7 +97,7 @@ async function markLeaveInAvailability(userId: string, from: string, to: string,
   for (const d of listYmd(from, to)) {
     if (!isEmployedOn(u, d)) continue
     if (defaultCapacityFor(d, holi).hours === 0) continue // weekends and holidays stay as they are
-    values.push({ userId, capacityDate: d, hours: '0', reason: CAPACITY_REASONS.includes('leave') ? 'leave' : 'other', source: 'manual', updatedBy: by, updatedAt: new Date() })
+    values.push({ userId, capacityDate: d, hours: '0', reason, source: 'manual', updatedBy: by, updatedAt: new Date() })
   }
   if (values.length === 0) return 0
   await db
@@ -106,14 +110,16 @@ async function markLeaveInAvailability(userId: string, from: string, to: string,
   return values.length
 }
 
-/** An approved request becomes a leave entry in the team calendar and 0-hour days in team availability. Returns the calendar entry id. */
-export async function applyApprovedLeave(req: { id: string; userId: string; fullName: string; startDate: string; endDate: string; reason: string }, approverId: string): Promise<string> {
+/** An approved request becomes an entry in the team calendar and 0-hour days in team availability. Returns the calendar entry id. */
+export async function applyApprovedLeave(req: { userId: string; leaveType: string; startDate: string; endDate: string; reason: string }, approverId: string): Promise<string> {
+  const [u] = await db.select({ fullName: users.fullName, email: users.email }).from(users).where(eq(users.id, req.userId)).limit(1)
+  const name = u?.fullName || u?.email || 'Team member'
   const [ev] = await db
     .insert(calendarEvents)
-    .values({ type: 'leave', title: `Leave - ${req.fullName}`.slice(0, 200), startDate: req.startDate, endDate: req.endDate, userId: req.userId, notes: `Approved leave request. Reason: ${req.reason}`.slice(0, 2000), createdBy: approverId })
+    .values({ type: 'leave', title: `${name} - ${leaveLabel(req.leaveType)}`.slice(0, 200), startDate: req.startDate, endDate: req.endDate, userId: req.userId, notes: req.reason.slice(0, 2000) || null, createdBy: approverId })
     .returning({ id: calendarEvents.id })
   try {
-    await markLeaveInAvailability(req.userId, req.startDate, req.endDate, approverId)
+    await markLeaveInAvailability(req.userId, req.startDate, req.endDate, approverId, req.leaveType === 'sick' ? 'sick' : 'leave')
   } catch (e) {
     // Do not leave a calendar entry behind for a leave that was not fully applied.
     await db.delete(calendarEvents).where(eq(calendarEvents.id, ev.id))
@@ -128,12 +134,22 @@ export async function applyApprovedLeave(req: { id: string; userId: string; full
   return ev.id
 }
 
+/** The calendar entry of an approved leave was removed: give the days back in team availability and mark the request cancelled. */
+export async function undoLeaveOfEvent(eventId: string, by: string) {
+  const [req] = await db.select().from(leaveRequests).where(eq(leaveRequests.calendarEventId, eventId)).limit(1)
+  if (!req) return
+  await db
+    .delete(userDailyCapacity)
+    .where(and(eq(userDailyCapacity.userId, req.userId), gte(userDailyCapacity.capacityDate, req.startDate), lte(userDailyCapacity.capacityDate, req.endDate), inArray(userDailyCapacity.reason, ['leave', 'sick']), eq(userDailyCapacity.source, 'manual')))
+  await db.update(leaveRequests).set({ status: 'cancelled', decidedBy: by, decidedAt: new Date(), calendarEventId: null }).where(eq(leaveRequests.id, req.id))
+}
+
 const fmtRange = (a: string, b: string) => (a === b ? a : `${a} to ${b}`)
 const SHELL = (inner: string) => `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;color:#1f2430;max-width:560px">${inner}</div>`
 const button = (href: string, label: string, color: string) => `<a href="${href}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;padding:9px 18px;border-radius:8px;font-weight:600;margin-right:8px">${label}</a>`
 
 /** To the person asked: who wants which days, why, who else is off, and buttons that open the request in the app (sign-in needed). */
-export async function emailApproverNewRequest(approver: { email: string; name: string }, r: { id: string; fullName: string; startDate: string; endDate: string; reason: string }, overlaps: LeaveOverlap[]) {
+export async function emailApproverNewRequest(approver: { email: string; name: string }, r: { id: string; fullName: string; leaveType: string; startDate: string; endDate: string; reason: string }, overlaps: LeaveOverlap[]) {
   const link = `${siteUrl()}/leave-request?request=${r.id}`
   // One row per colleague, with all of their days together.
   const byPerson = new Map<string, { name: string; days: string[]; pending: boolean }>()
@@ -154,9 +170,9 @@ export async function emailApproverNewRequest(approver: { email: string; name: s
     : ''
   await sendHtmlEmail(
     approver.email,
-    `Leave request from ${r.fullName}: ${fmtRange(r.startDate, r.endDate)}`,
+    `${leaveLabel(r.leaveType)} request from ${r.fullName}: ${fmtRange(r.startDate, r.endDate)}`,
     SHELL(
-      `<p>Hi ${escapeHtml(approver.name)},</p><p><b>${escapeHtml(r.fullName)}</b> asks you for leave from <b>${escapeHtml(fmtRange(r.startDate, r.endDate))}</b>.</p>` +
+      `<p>Hi ${escapeHtml(approver.name)},</p><p><b>${escapeHtml(r.fullName)}</b> asks for ${escapeHtml(leaveLabel(r.leaveType))} from <b>${escapeHtml(fmtRange(r.startDate, r.endDate))}</b>.</p>` +
         `<p style="white-space:pre-wrap;border-left:3px solid #d0d5dd;padding-left:10px;color:#475467">${escapeHtml(r.reason)}</p>${warn}` +
         `<p>${button(`${link}&action=approve`, 'Approve', '#17803d')}${button(`${link}&action=reject`, 'Reject', '#c0292b')}</p>` +
         `<p style="color:#667085;font-size:12px">The buttons open the request in DeskTeam360; sign in as yourself to decide. Approving adds it to the team calendar and team availability.</p>`
@@ -175,7 +191,7 @@ export async function emailRequesterDecision(to: string[], r: { fullName: string
   for (const a of addresses) await sendHtmlEmail(a, `Your leave request was ${approved ? 'approved' : 'rejected'}`, body)
 }
 
-/** Active administrators, operations and managers a request can be sent to. */
+/** Active administrators and operations (HR): who is told about a new request. */
 export async function loadApprovers(excludeUserId?: string) {
   const rows = await db
     .select({ id: users.id, fullName: users.fullName, email: users.email, role: users.role })
