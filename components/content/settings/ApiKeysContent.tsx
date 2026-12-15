@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeftOutlined, BarChartOutlined, CopyOutlined, DeleteOutlined, EditOutlined, FieldTimeOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, BarChartOutlined, CopyOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, FieldTimeOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Checkbox, Drawer, Flex, Form, InputNumber, Layout, message, Modal, Popconfirm, Space, Statistic, Switch, Table, Tag, Tooltip, Typography } from 'antd'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { SpaNavLink } from '@/components/common/SpaNavLink'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
-import { API_SCOPES, isWriteScope } from '@/lib/api-scopes'
+import { API_SCOPES, buildSkillMarkdown, isWriteScope } from '@/lib/api-scopes'
 
 dayjs.extend(relativeTime)
 
@@ -51,6 +51,16 @@ const REASON_TEXT: Record<string, string> = {
   owner_not_allowed: 'Owner no longer allowed',
 }
 
+
+/** The skill.md for what this key may do (the key itself is shown only once, when it is made, so the file has a placeholder for it). */
+const downloadSkill = (r: { name: string; scopes: string[]; allowed_scopes: string[] }) => {
+  const md = buildSkillMarkdown(r.scopes.filter((k) => r.allowed_scopes.includes(k)), window.location.origin)
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([md], { type: 'text/markdown;charset=utf-8' }))
+  a.download = 'skill.md'
+  a.click()
+  URL.revokeObjectURL(a.href)
+}
 
 const copy = (text: string, ok: string) => {
   void navigator.clipboard.writeText(text).then(() => message.success(ok))
@@ -269,7 +279,7 @@ export default function ApiKeysContent({ user, embedded = false }: { user: { id:
                 },
                 {
                   title: '',
-                  width: 250,
+                  width: 290,
                   render: (_: unknown, r) => (
                     <Space size={4}>
                       <Popconfirm title="Extend this connection?" description="It will last 30 days from today. The assistant keeps working without connecting again." okText="Extend 30 days" onConfirm={() => void extend(r.id)}>
@@ -277,6 +287,9 @@ export default function ApiKeysContent({ user, embedded = false }: { user: { id:
                           <Button size="small" icon={<FieldTimeOutlined />} />
                         </Tooltip>
                       </Popconfirm>
+                      <Tooltip title="Download skill.md for this key's access">
+                        <Button size="small" icon={<DownloadOutlined />} onClick={() => downloadSkill(r)} />
+                      </Tooltip>
                       <Tooltip title="Change what this key can do">
                         <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(r)} />
                       </Tooltip>

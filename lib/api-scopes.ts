@@ -137,6 +137,24 @@ Rules:
 - Errors: \`400\` (no title, bad date, end before start), \`403\` (not allowed to write), \`404\` (not found).
 `
 
+const MAINTENANCE_SKILL = `## Read website maintenance reports (scope \`maintenance:read\`, administrators, operations and managers)
+
+\`\`\`
+GET /api/maintenance-reports?company_id=<id>      (or website_id=<id>, or crawl_session_id=<id>)
+GET /api/maintenance-reports/{id}
+\`\`\`
+
+The first call lists the reports of a company or website, newest first: \`id\`, \`template_name\`, \`period_date\`, \`status\` (draft or final), \`shared\`. Get the company id from the companies section. The second call reads one report: the header facts (company, website, WordPress and PHP version), every checklist item with its status, note and date, what was updated, the before and after pictures and the developer's conclusion.
+
+Share links (only a final report that is being shared has them; a link works for anyone who has it, so give it only to the person who asked):
+- \`share_url\`: the whole report.
+- \`before_after_url\`: only the before and after pictures of the update (present when the after pictures were taken).
+
+Rules:
+- Read only. Reports are filled in, finished and shared in the app.
+- Items marked \`auto_filled\` were written by the system from scans. Notes from plugin and security scans are for the team: do not paste them to a customer.
+`
+
 const QUALITY_SKILL = `## Read quality records (scope \`quality:read\`, administrators only)
 
 \`\`\`
@@ -552,6 +570,16 @@ export const API_SCOPES: ApiScope[] = [
       { method: 'PATCH', path: '/api/case-studies/{id}', summary: 'Edit, publish or trash a case study' },
     ],
     skill: CASE_STUDY_SKILL,
+  },
+  {
+    key: 'maintenance:read',
+    label: 'Maintenance reports (read)',
+    description: 'Read website maintenance reports (checklist, updates, before and after pictures) and get their share links, including the before-and-after-only link.',
+    endpoints: [
+      { method: 'GET', path: '/api/maintenance-reports', summary: 'Reports of a company or website, newest first' },
+      { method: 'GET', path: '/api/maintenance-reports/{id}', summary: 'One report in full, with its share links' },
+    ],
+    skill: MAINTENANCE_SKILL,
   },
   {
     key: 'quality:read',

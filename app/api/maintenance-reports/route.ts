@@ -2,8 +2,9 @@ import { desc, eq, type SQL } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
+import { apiUnauthorized, getApiUser, isTeamRole } from '@/lib/api-auth'
 import { db, maintenanceReports } from '@/lib/db'
-import { createMaintenanceReport } from '@/lib/maintenance-report'
+import { createMaintenanceReport, shareUrls } from '@/lib/maintenance-report'
 
 export const dynamic = 'force-dynamic'
 // Measuring PageSpeed (Google) takes up to a minute or two; the automatic checks wait for it.
@@ -18,8 +19,10 @@ async function staff() {
 
 /** GET /api/maintenance-reports?website_id=...|company_id=... - the history of reports, newest first (staff). */
 export async function GET(request: Request) {
-  const s = await staff()
-  if (s.error) return s.error
+  // The signed-in team, or an API key with `maintenance:read`.
+  const me = await getApiUser(request, 'maintenance:read')
+  if (!me) return apiUnauthorized(request)
+  if (!isTeamRole(me.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   const q = new URL(request.url).searchParams
   const websiteId = q.get('website_id')
   const companyId = q.get('company_id')
@@ -36,6 +39,7 @@ export async function GET(request: Request) {
       period_date: r.periodDate,
       status: r.status,
       shared: !!r.shareToken,
+      ...shareUrls(r.shareToken, r.status, request),
       created_at: r.createdAt?.toISOString() ?? '',
     })),
   })

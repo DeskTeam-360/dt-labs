@@ -523,6 +523,13 @@ export async function loadMaintenanceReport(reportId: string) {
   }
 }
 
+/** The public addresses of a report that is final and shared (null otherwise): the whole report, and only the before and after pictures. */
+export function shareUrls(token: string | null, status: string, request: Request, hasAfter = true) {
+  if (!token || status !== 'final') return { share_url: null, before_after_url: null }
+  const base = (process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? '').trim().replace(/\/+$/, '') || new URL(request.url).origin
+  return { share_url: `${base}/report/${token}`, before_after_url: hasAfter ? `${base}/report/${token}/before-after` : null }
+}
+
 export const newShareToken = () => randomBytes(24).toString('base64url')
 
 // ---------- the public page (hash address) ----------

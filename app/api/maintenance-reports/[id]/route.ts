@@ -2,8 +2,9 @@ import { and, eq, gt, inArray, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
+import { apiUnauthorized, getApiUser, isTeamRole } from '@/lib/api-auth'
 import { crawlSessions, db, maintenanceReportItems, maintenanceReports } from '@/lib/db'
-import { captureAfterUpdate, computeUpdateSummary, fillAutoItems, loadMaintenanceReport, newShareToken } from '@/lib/maintenance-report'
+import { captureAfterUpdate, computeUpdateSummary, fillAutoItems, loadMaintenanceReport, newShareToken, shareUrls } from '@/lib/maintenance-report'
 import { NEED_CHECK } from '@/lib/maintenance-sources'
 
 export const dynamic = 'force-dynamic'
@@ -55,13 +56,16 @@ const out = (d: NonNullable<Awaited<ReturnType<typeof loadMaintenanceReport>>>) 
 })
 
 /** GET /api/maintenance-reports/{id} - the report with its header facts and items (staff). */
-export async function GET(_req: Request, ctx: Ctx) {
+export async function GET(req: Request, ctx: Ctx) {
   const { id } = await ctx.params
-  const s = await staff(id)
-  if (s.error) return s.error
+  // The signed-in team, or an API key with `maintenance:read`.
+  const me = await getApiUser(req, 'maintenance:read')
+  if (!me) return apiUnauthorized(req)
+  if (!isTeamRole(me.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Invalid report' }, { status: 400 })
   const d = await loadMaintenanceReport(id)
   if (!d) return NextResponse.json({ error: 'Report not found' }, { status: 404 })
-  return NextResponse.json(out(d))
+  return NextResponse.json({ ...out(d), ...shareUrls(d.report.shareToken, d.report.status, req, d.comparison.some((c) => c.after)) })
 }
 
 /**

@@ -4,6 +4,8 @@ import { GET as calendarEventsGet } from '@/app/api/calendar/events/route'
 import { GET as calendarStatusGet } from '@/app/api/calendar/user-status/route'
 import { GET as caseStudyGet, PATCH as caseStudyPatch } from '@/app/api/case-studies/[id]/route'
 import { GET as caseStudiesGet, POST as caseStudiesPost } from '@/app/api/case-studies/route'
+import { GET as maintenanceReportGet } from '@/app/api/maintenance-reports/[id]/route'
+import { GET as maintenanceReportsGet } from '@/app/api/maintenance-reports/route'
 import { GET as qualityReportsGet } from '@/app/api/quality-reports/route'
 import { GET as catalogGet } from '@/app/api/v1/catalog/route'
 import { GET as companiesGet } from '@/app/api/v1/companies/route'
@@ -69,6 +71,8 @@ const HANDLERS: Record<string, Handler> = {
   update_ticket: ticketPatch,
   create_ticket: ticketsPost,
   import_freshdesk_tickets: fdImportPost,
+  list_maintenance_reports: maintenanceReportsGet,
+  get_maintenance_report: maintenanceReportGet,
   get_quality_reports: qualityReportsGet,
   list_case_studies: caseStudiesGet,
   get_case_study: caseStudyGet,
