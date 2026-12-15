@@ -1,7 +1,7 @@
 'use client'
 
-import { ArrowLeftOutlined, BarChartOutlined, CopyOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, FieldTimeOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Checkbox, Drawer, Flex, Form, InputNumber, Layout, message, Modal, Popconfirm, Space, Statistic, Switch, Table, Tag, Tooltip, Typography } from 'antd'
+import { ArrowLeftOutlined, BarChartOutlined, CopyOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, FieldTimeOutlined, PlusOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Checkbox, Drawer, Flex, Form, Input, InputNumber, Layout, message, Modal, Popconfirm, Select, Space, Statistic, Switch, Table, Tag, Tooltip, Typography } from 'antd'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import { useCallback, useEffect, useState } from 'react'
@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { SpaNavLink } from '@/components/common/SpaNavLink'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
-import { API_SCOPES, buildSkillMarkdown, isWriteScope } from '@/lib/api-scopes'
+import { allowedScopesForRole, API_SCOPES, buildSkillMarkdown, callsPerHourForRole, isWriteScope } from '@/lib/api-scopes'
 
 dayjs.extend(relativeTime)
 
@@ -114,6 +114,10 @@ export default function ApiKeysContent({ user, embedded = false }: { user: { id:
   const [editForm] = Form.useForm<{ scopes: string[]; rate_limit_per_hour: number }>()
   const [editing, setEditing] = useState<KeyRow | null>(null)
   const [editSaving, setEditSaving] = useState(false)
+  const [createForm] = Form.useForm<{ name: string; scopes: string[]; rate_limit_per_hour: number; days: number }>()
+  const [creating, setCreating] = useState(false)
+  const [createSaving, setCreateSaving] = useState(false)
+  const [made, setMade] = useState<{ key: string; name: string; scopes: string[] } | null>(null)
   const isAdminUser = (user.role ?? '').toLowerCase() === 'admin'
   const mcpUrl = typeof window === 'undefined' ? '/api/mcp' : `${window.location.origin}/api/mcp`
 
@@ -165,6 +169,32 @@ export default function ApiKeysContent({ user, embedded = false }: { user: { id:
     }
   }
 
+  const myAllowed = allowedScopesForRole(user.role)
+  const myMax = callsPerHourForRole(user.role)
+
+  const openCreate = () => {
+    createForm.resetFields()
+    createForm.setFieldsValue({ rate_limit_per_hour: Math.min(100, myMax), days: 30, scopes: [] })
+    setCreating(true)
+  }
+
+  const saveCreate = async () => {
+    const v = await createForm.validateFields()
+    setCreateSaving(true)
+    try {
+      const res = await fetch('/api/api-keys', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) })
+      const j = (await res.json().catch(() => ({}))) as { key?: string; error?: string }
+      if (!res.ok || !j.key) throw new Error(j.error || 'Could not make the key')
+      setCreating(false)
+      setMade({ key: j.key, name: v.name, scopes: v.scopes })
+      void load()
+    } catch (e) {
+      message.error((e as Error).message)
+    } finally {
+      setCreateSaving(false)
+    }
+  }
+
   const extend = async (id: string) => {
     const res = await fetch(`/api/api-keys/${id}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ extend: true }) })
     if (!res.ok) message.error('Could not extend the connection')
@@ -205,7 +235,7 @@ export default function ApiKeysContent({ user, embedded = false }: { user: { id:
               )}
               {embedded ? null : <Title level={2} style={{ margin: '8px 0 0' }}>AI connections</Title>}
               <Text type="secondary">
-                AI assistants connect to DeskTeam360 through MCP and sign in with their own approval page. There are no keys to copy: you choose the access when you approve, it acts as you, and you can change or switch it off here at any time.
+                AI assistants connect to DeskTeam360 through MCP and sign in with their own approval page, or you can create an API key below and copy it. Either way you choose the access, it acts as you, and you can change or switch it off here at any time.
               </Text>
             </div>
 
@@ -226,6 +256,10 @@ export default function ApiKeysContent({ user, embedded = false }: { user: { id:
                 <Text type="secondary">An approval page opens where you sign in and choose the access. Anything that changes data has to be ticked on purpose. Any team member can approve; agents and managers can have one connection.</Text>
               </Flex>
             </Card>
+
+            <Flex justify="flex-end">
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Create API key</Button>
+            </Flex>
 
             <Table<KeyRow>
               rowKey="id"
@@ -372,6 +406,41 @@ export default function ApiKeysContent({ user, embedded = false }: { user: { id:
           </Space>
         ) : null}
       </Drawer>
+
+      <Modal title="Create an API key" open={creating} onCancel={() => setCreating(false)} onOk={() => void saveCreate()} confirmLoading={createSaving} okText="Create key" destroyOnHidden forceRender>
+        <Form form={createForm} layout="vertical">
+          <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Give the key a name' }]}>
+            <Input maxLength={120} placeholder="For example: Claude Code on my laptop" />
+          </Form.Item>
+          <Form.Item name="days" label="Lasts">
+            <Select options={[{ value: 30, label: '30 days' }, { value: 90, label: '90 days' }, { value: 365, label: '1 year' }]} style={{ width: 160 }} />
+          </Form.Item>
+          <Form.Item name="rate_limit_per_hour" label="Calls per hour" rules={[{ required: true, type: 'number', min: 10, max: myMax, message: `A whole number from 10 to ${myMax}` }]}>
+            <InputNumber min={10} max={myMax} precision={0} style={{ width: 160 }} />
+          </Form.Item>
+          <ScopeFields allowed={myAllowed} />
+        </Form>
+      </Modal>
+
+      <Modal
+        title="Your new key"
+        open={made !== null}
+        onCancel={() => setMade(null)}
+        footer={<Button type="primary" onClick={() => setMade(null)}>Done</Button>}
+        destroyOnHidden
+      >
+        {made ? (
+          <Space orientation="vertical" size={12} style={{ width: '100%' }}>
+            <Alert type="warning" showIcon message="Copy it now. It is shown only once and cannot be shown again." />
+            <Space.Compact style={{ width: '100%' }}>
+              <Input readOnly value={made.key} onFocus={(e) => e.target.select()} />
+              <Button icon={<CopyOutlined />} onClick={() => copy(made.key, 'Key copied')}>Copy</Button>
+            </Space.Compact>
+            <Button icon={<DownloadOutlined />} onClick={() => downloadSkill({ name: made.name, scopes: made.scopes, allowed_scopes: made.scopes })}>Download skill.md for this key</Button>
+            <Text type="secondary">Send it as <Text code>Authorization: Bearer …</Text>. The MCP address is <Text code>{mcpUrl}</Text>.</Text>
+          </Space>
+        ) : null}
+      </Modal>
 
       <Modal title={editing ? `Access of "${editing.name}"` : ''} open={editing !== null} onCancel={() => setEditing(null)} onOk={() => void saveEdit()} confirmLoading={editSaving} okText="Save access" destroyOnHidden forceRender>
         <Form form={editForm} layout="vertical">

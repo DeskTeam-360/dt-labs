@@ -2,7 +2,8 @@ import { desc, eq, gte, sql } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
-import { allowedScopesForRole, callsPerHourForRole } from '@/lib/api-scopes'
+import { generateApiKey } from '@/lib/api-keys'
+import { allowedScopesForRole, callsPerHourForRole, isApiScope } from '@/lib/api-scopes'
 import { canManageApiKeys, isAdmin } from '@/lib/auth-utils'
 import { apiKeys, apiKeyUsage, db, oauthGrants, users } from '@/lib/db'
 
@@ -56,7 +57,28 @@ export async function GET() {
   })
 }
 
-/** POST /api/api-keys - keys are no longer made by hand: an assistant connects through MCP and OAuth (see /api/oauth/token). */
-export async function POST() {
-  return NextResponse.json({ error: 'API keys are no longer made by hand. Connect the assistant through MCP: add the server address in its connectors and approve the access.' }, { status: 410 })
+/**
+ * POST /api/api-keys { name, scopes, rate_limit_per_hour?, days? } - makes a key for the caller with only the access chosen (never more than the role allows).
+ * The key is in the answer once; only its hash is stored. It lasts `days` (30, 90 or 365; 30 by default) and can be extended later.
+ */
+export async function POST(request: Request) {
+  const g = await gate()
+  if (g.error) return g.error
+  const b = (await request.json().catch(() => ({}))) as { name?: unknown; scopes?: unknown; rate_limit_per_hour?: unknown; days?: unknown }
+  const name = String(b.name ?? '').trim().slice(0, 120)
+  if (!name) return NextResponse.json({ error: 'Give the key a name' }, { status: 400 })
+  const scopes = [...new Set((Array.isArray(b.scopes) ? b.scopes : []).filter(isApiScope))]
+  if (scopes.length === 0) return NextResponse.json({ error: 'Choose at least one access' }, { status: 400 })
+  const beyond = scopes.filter((s) => !allowedScopesForRole(g.role).includes(s))
+  if (beyond.length > 0) return NextResponse.json({ error: `Your role cannot have: ${beyond.join(', ')}` }, { status: 400 })
+  const max = callsPerHourForRole(g.role)
+  const limit = b.rate_limit_per_hour === undefined ? Math.min(100, max) : Number(b.rate_limit_per_hour)
+  if (!Number.isInteger(limit) || limit < 10 || limit > max) return NextResponse.json({ error: `Calls per hour must be a whole number from 10 to ${max}` }, { status: 400 })
+  const days = [30, 90, 365].includes(Number(b.days)) ? Number(b.days) : 30
+  const k = generateApiKey()
+  const [row] = await db
+    .insert(apiKeys)
+    .values({ userId: g.userId, name, keyPrefix: k.prefix, keyHash: k.hash, scopes, rateLimitPerHour: limit, expiresAt: new Date(Date.now() + days * 86400000) })
+    .returning({ id: apiKeys.id })
+  return NextResponse.json({ ok: true, id: row.id, key: k.key })
 }
