@@ -17,6 +17,8 @@ export type ViewData = {
   comparison?: ViewCompare[]
   updates?: ViewUpdate[]
   conclusion: string
+  /** The page of a link that shows only the before and after pictures. */
+  beforeAfterOnly?: boolean
 }
 
 export type ViewUpdate = { kind: 'core' | 'plugin' | 'theme'; name: string; from: string | null; to: string | null }
@@ -27,6 +29,7 @@ const ICON: Record<ViewItem['kind'], string> = { ok: '✓', issue: '!', na: '–
 export default function SharedReportView({ data }: { data: ViewData }) {
   const { branding, meta, sections, shots, conclusion } = data
   const comparison = data.comparison ?? []
+  const baOnly = !!data.beforeAfterOnly
   const updates = data.updates ?? []
   const [onlyIssues, setOnlyIssues] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
@@ -175,7 +178,7 @@ export default function SharedReportView({ data }: { data: ViewData }) {
           <div><span>PHP</span><b>{meta.php ?? '—'}</b></div>
         </div>
 
-        <div className="sr-card sr-sum">
+        <div className="sr-card sr-sum" style={baOnly ? { display: 'none' } : undefined}>
           <div className="sr-sum-row">
             <div className="sr-big" style={{ color: 'var(--ok)' }}>{counts.ok}<small>checks passed</small></div>
             <div className="sr-big" style={{ color: counts.issue ? 'var(--bad)' : 'var(--muted)' }}>{counts.issue}<small>need attention</small></div>
@@ -189,7 +192,7 @@ export default function SharedReportView({ data }: { data: ViewData }) {
         </div>
       </div>
 
-      <nav className="sr-nav">
+      <nav className="sr-nav" style={baOnly ? { display: 'none' } : undefined}>
         <div className="sr-nav-in">
           <a href="#checks">Checks</a>
           {shots.length > 0 ? <a href="#pictures">Pictures</a> : null}
@@ -203,6 +206,7 @@ export default function SharedReportView({ data }: { data: ViewData }) {
       </nav>
 
       <div className="sr-wrap">
+        {!baOnly ? (
         <section className="sr-block" id="checks">
           <h2>Checks</h2>
           <div className="sr-grid">
@@ -229,6 +233,7 @@ export default function SharedReportView({ data }: { data: ViewData }) {
           </div>
           {onlyIssues && counts.issue === 0 ? <p style={{ color: 'var(--muted)' }}>Nothing needs attention.</p> : null}
         </section>
+        ) : null}
 
         {shots.length > 0 ? (
           <section className="sr-block" id="pictures">
@@ -313,10 +318,12 @@ export default function SharedReportView({ data }: { data: ViewData }) {
           </section>
         ) : null}
 
+        {!baOnly ? (
         <section className="sr-block" id="comments">
           <h2>Comments from the developer</h2>
           <div className="sr-card sr-comments">{conclusion || 'No comments.'}</div>
         </section>
+        ) : null}
       </div>
 
       {branding.footerImageUrl || branding.footerText ? (

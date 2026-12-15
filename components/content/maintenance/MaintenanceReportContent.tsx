@@ -244,6 +244,8 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
 
   const isFinal = report?.status === 'final'
   const shareUrl = report?.share_token && typeof window !== 'undefined' ? `${window.location.origin}/report/${report.share_token}` : ''
+  const baUrl = shareUrl ? `${shareUrl}/before-after` : ''
+  const copyBa = () => navigator.clipboard.writeText(baUrl).then(() => message.success('Before and after link copied'), () => message.error('Could not copy the link'))
   const copyShare = () => navigator.clipboard.writeText(shareUrl).then(() => message.success('Link copied'), () => message.error('Could not copy the link'))
   const hasChanges = dirty.size > 0 || conclusionDirty
 
@@ -369,6 +371,7 @@ export default function MaintenanceReportContent({ reportId, user }: { reportId:
                           <Input readOnly value={shareUrl} style={{ width: 420, maxWidth: '100%' }} prefix={<LinkOutlined />} />
                           <Button icon={<CopyOutlined />} onClick={() => void copyShare()}>Copy link</Button>
                           <Button loading={saving} onClick={() => void save({ action: 'share' }, 'New link made, the old one no longer works')}>New link</Button>
+                          <Button onClick={() => void copyBa()}>Copy before and after link</Button>
                           <Button danger loading={saving} onClick={() => void save({ action: 'unshare' }, 'Sharing stopped')}>Stop sharing</Button>
                         </>
                       ) : (
