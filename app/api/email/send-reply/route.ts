@@ -6,6 +6,7 @@ import { auth } from '@/auth'
 import { formatFromHeader, getAppSettings } from '@/lib/app-settings'
 import { db } from '@/lib/db'
 import { emailIntegrations, emailMessages, tickets } from '@/lib/db/schema'
+import { stripLightTextColors } from '@/lib/email-text-colors'
 import { getObjectBuffer } from '@/lib/storage-idrive'
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -279,7 +280,8 @@ export async function POST(request: NextRequest) {
             ? bodyText.trim()
             : bodyText.trim().replace(/\n/g, '<br>'))
         : '<p>&nbsp;</p>'
-    const bodyHtml = innerHtml 
+    // Near-white text pasted from a dark-mode app would reach the customer as unreadable light gray.
+    const bodyHtml = stripLightTextColors(innerHtml)
     // + portalFooter
 
     const headers: string[] = [

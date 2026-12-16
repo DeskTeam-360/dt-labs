@@ -218,6 +218,48 @@ export default function CommentWysiwyg({
     return () => window.clearTimeout(t)
   }, [mounted, autoFocus])
 
+  /**
+   * Pasted text loses its text and background colour (bold, lists and links stay): text copied from a dark-mode app is near white,
+   * which the ticket view hides but the customer's email shows as unreadable gray. Colours picked in the toolbar are not touched.
+   */
+  useEffect(() => {
+    if (!mounted) return
+    type PasteOps = { ops: { attributes?: Record<string, unknown> }[] }
+    type WithClipboard = { root?: HTMLElement; clipboard?: { addMatcher: (node: number, fn: (node: Node, delta: PasteOps) => PasteOps) => void } }
+    let root: HTMLElement | null = null
+    let pasting = false
+    const onPaste = () => {
+      pasting = true
+      window.setTimeout(() => {
+        pasting = false
+      }, 0)
+    }
+    const attach = () => {
+      const editor = quillRef.current?.getEditor() as WithClipboard | undefined
+      if (!editor?.root || !editor.clipboard || editor.root === root) return
+      root?.removeEventListener('paste', onPaste, true)
+      root = editor.root
+      // Capture phase: the flag is set before Quill converts the clipboard HTML.
+      root.addEventListener('paste', onPaste, true)
+      editor.clipboard.addMatcher(Node.ELEMENT_NODE, (_node, delta) => {
+        if (pasting) {
+          for (const op of delta.ops) {
+            if (!op.attributes) continue
+            delete op.attributes.color
+            delete op.attributes.background
+          }
+        }
+        return delta
+      })
+    }
+    attach()
+    const timers = [50, 300, 1000].map((ms) => window.setTimeout(attach, ms))
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t))
+      root?.removeEventListener('paste', onPaste, true)
+    }
+  }, [mounted, quillEpoch])
+
   /** After paste, linkify bare URLs in the editor HTML. */
   useEffect(() => {
     if (!mounted || !autoLinkify) return
