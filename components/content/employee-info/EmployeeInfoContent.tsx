@@ -91,10 +91,10 @@ export default function EmployeeInfoContent({ user }: { user: { id: string; emai
                         key={it.id}
                         title={it.title}
                         extra={canEdit ? (
-                          <Space size={4}>
-                            <Button size="small" icon={<EditOutlined />} aria-label="Edit" onClick={() => open(it)} />
+                          <Space size={8}>
+                            <Button icon={<EditOutlined />} onClick={() => open(it)}>Edit</Button>
                             <Popconfirm title="Delete this information?" okText="Delete" onConfirm={() => void remove(it.id)}>
-                              <Button size="small" danger icon={<DeleteOutlined />} aria-label="Delete" />
+                              <Button danger icon={<DeleteOutlined />}>Delete</Button>
                             </Popconfirm>
                           </Space>
                         ) : null}

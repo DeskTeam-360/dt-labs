@@ -13,9 +13,10 @@ import StopTimerNoteModal from '@/components/ticket/StopTimerNoteModal'
 type Row = { id: string; ticket_id: number; start_time: string; stop_time?: string | null; duration_seconds?: number | null; ticket?: { id: number; title: string } }
 
 const RANGES = [
-  { value: 12, label: 'Last 12 hours' },
-  { value: 24 * 7, label: 'Last 7 days' },
-  { value: 24 * 30, label: 'Last 30 days' },
+  { value: 8, label: '8H' },
+  { value: 24, label: '24H' },
+  { value: 48, label: '48H' },
+  { value: 24 * 7, label: '7D' },
 ]
 
 const clock = (s: number) => `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ${s % 60}s`
@@ -24,7 +25,7 @@ const ticketLink = (r: Row) => <Link href={`/tickets/${r.ticket_id}`}>#{r.ticket
 /** Your running timers and the time you tracked recently, on a page of their own. */
 export default function TimersContent({ user }: { user: { id: string; email?: string | null; name?: string | null; role?: string | null } }) {
   const [collapsed, setCollapsed] = useState(false)
-  const [hours, setHours] = useState(12)
+  const [hours, setHours] = useState(8)
   const [active, setActive] = useState<Row[]>([])
   const [recent, setRecent] = useState<Row[]>([])
   const [loading, setLoading] = useState(true)

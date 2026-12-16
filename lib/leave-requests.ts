@@ -16,10 +16,12 @@ export const MAX_LEAVE_DAYS = 62
 export type LeaveOverlap = { user_id: string; name: string; from: string; to: string; source: 'calendar' | 'availability' | 'request'; pending?: boolean }
 
 /** Checks a requested range: two valid dates, not in the past (WIB), in order, and not longer than a quarter. */
-export function checkLeaveRange(from: unknown, to: unknown): { error: string } | { from: string; to: string } {
+export function checkLeaveRange(from: unknown, to: unknown, manager = false): { error: string } | { from: string; to: string } {
   if (!isValidYmd(from) || !isValidYmd(to)) return { error: 'Choose the first and the last day' }
   if (to < from) return { error: 'The last day is before the first day' }
-  if (from < addDaysYmd(wibTodayYmd(), -MAX_BACK_DAYS)) return { error: `Leave cannot start more than ${MAX_BACK_DAYS} days ago` }
+  // Administrators and HR also write down leave that was taken long ago.
+  if (manager && from < '2020-01-01') return { error: 'Leave cannot start before 2020' }
+  if (!manager && from < addDaysYmd(wibTodayYmd(), -MAX_BACK_DAYS)) return { error: `Leave cannot start more than ${MAX_BACK_DAYS} days ago` }
   if (listYmd(from, to).length > MAX_LEAVE_DAYS) return { error: `Leave can be at most ${MAX_LEAVE_DAYS} days in one request` }
   return { from, to }
 }

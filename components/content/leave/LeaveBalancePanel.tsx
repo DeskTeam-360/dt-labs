@@ -1,11 +1,11 @@
 'use client'
 
-import { EditOutlined } from '@ant-design/icons'
-import { Button, Card, Form, InputNumber, message, Modal, Select, Space, Table, Typography } from 'antd'
-import dayjs from 'dayjs'
+import { EditOutlined, PlusOutlined } from '@ant-design/icons'
+import { Button, Card, DatePicker, Form, Input, InputNumber, message, Modal, Select, Space, Table, Typography } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useState } from 'react'
 
-import { leaveLabel } from '@/lib/leave-types'
+import { LEAVE_TYPES, leaveLabel } from '@/lib/leave-types'
 
 type Balance = { leave_type: string; label: string; quota: number | null; used: number; remaining: number | null }
 type Used = { id: string; leave_type: string; start_date: string; end_date: string; reason: string; days: number }
@@ -20,6 +20,21 @@ export default function LeaveBalancePanel({ userId, view = 'both' }: { userId: s
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm<Record<string, number | null>>()
+  const [adding, setAdding] = useState(false)
+  const [addForm] = Form.useForm<{ type: string; range: [Dayjs, Dayjs]; reason?: string }>()
+
+  const add = async () => {
+    const v = await addForm.validateFields()
+    setSaving(true)
+    const res = await fetch('/api/leave-requests', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: userId, leave_type: v.type, from: v.range[0].format('YYYY-MM-DD'), to: v.range[1].format('YYYY-MM-DD'), reason: v.reason ?? '' }) })
+    setSaving(false)
+    if (!res.ok) return void message.error(((await res.json().catch(() => ({}))) as { error?: string }).error || 'Could not save')
+    message.success('Leave added')
+    setAdding(false)
+    // Show the year it was added to.
+    setYear(v.range[0].year())
+    setReloadKey((k) => k + 1)
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -57,6 +72,7 @@ export default function LeaveBalancePanel({ userId, view = 'both' }: { userId: s
       <Space wrap>
         <Select value={year} onChange={setYear} style={{ width: 100 }} options={Array.from({ length: 6 }, (_, i) => now + 1 - i).map((y) => ({ value: y, label: y }))} />
         {data?.can_edit && view !== 'history' ? <Button icon={<EditOutlined />} onClick={edit}>Set allowance</Button> : null}
+        {data?.can_edit && view !== 'balance' ? <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Add leave history</Button> : null}
       </Space>
       {view !== 'history' ? (
         <Card size="small" title="Leave balance">
@@ -94,6 +110,19 @@ export default function LeaveBalancePanel({ userId, view = 'both' }: { userId: s
           />
         </Card>
       ) : null}
+      <Modal title="Add leave history" open={adding} onCancel={() => setAdding(false)} onOk={() => void add()} confirmLoading={saving} okText="Add" destroyOnHidden>
+        <Form form={addForm} layout="vertical" preserve={false} initialValues={{ type: 'flexible' }}>
+          <Form.Item name="type" label="Type" rules={[{ required: true }]}>
+            <Select options={LEAVE_TYPES.map((t) => ({ value: t.value, label: t.label }))} />
+          </Form.Item>
+          <Form.Item name="range" label="Date" rules={[{ required: true, message: 'Choose the date' }]} extra="Past dates are fine. It is saved as approved and shows in the calendar.">
+            <DatePicker.RangePicker style={{ width: '100%' }} minDate={dayjs('2020-01-01')} />
+          </Form.Item>
+          <Form.Item name="reason" label="Notes / reason">
+            <Input.TextArea rows={3} maxLength={2000} />
+          </Form.Item>
+        </Form>
+      </Modal>
       <Modal title={`Leave allowance for ${year}`} open={open} onCancel={() => setOpen(false)} onOk={() => void save()} confirmLoading={saving} okText="Save" destroyOnHidden forceRender>
         <Form form={form} layout="vertical">
           {(data?.balances ?? []).map((b) => (

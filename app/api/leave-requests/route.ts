@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   if (!isLeaveType(b.leave_type)) return NextResponse.json({ error: 'Choose the kind of leave' }, { status: 400 })
   const reason = String(b.reason ?? '').trim().slice(0, 2000)
   if (!manager && !reason) return NextResponse.json({ error: 'Give a reason' }, { status: 400 })
-  const range = checkLeaveRange(b.from, b.to)
+  const range = checkLeaveRange(b.from, b.to, manager)
   if ('error' in range) return NextResponse.json({ error: range.error }, { status: 400 })
 
   const [person] = await db.select({ id: users.id, fullName: users.fullName, email: users.email, role: users.role }).from(users).where(eq(users.id, userId)).limit(1)
