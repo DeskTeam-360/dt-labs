@@ -5,7 +5,9 @@ import { auth } from '@/auth'
 import { isAdminOrOperations } from '@/lib/auth-utils'
 import { calendarEvents, db, leaveRequests } from '@/lib/db'
 import { removeLinkedGoogleEvents, syncLinkedGoogleEvents } from '@/lib/google-calendar'
-import { undoLeaveOfEvent } from '@/lib/leave-requests'
+import { MAX_LEAVE_DAYS, undoLeaveOfEvent, updateLeaveOfEvent } from '@/lib/leave-requests'
+import { isLeaveType } from '@/lib/leave-types'
+import { isValidYmd, listYmd } from '@/lib/user-capacity'
 
 import { parseEventBody } from '../route'
 
@@ -18,6 +20,14 @@ async function gate() {
   return null
 }
 
+/** The leave behind a calendar entry (null for any other entry), so the edit form can show the kind of leave. */
+export async function GET(_request: Request, ctx: Ctx) {
+  const denied = await gate()
+  if (denied) return denied
+  const [linked] = await db.select({ leave_type: leaveRequests.leaveType, reason: leaveRequests.reason }).from(leaveRequests).where(eq(leaveRequests.calendarEventId, (await ctx.params).id)).limit(1)
+  return NextResponse.json({ leave: linked ?? null })
+}
+
 export async function PATCH(request: Request, ctx: Ctx) {
   const denied = await gate()
   if (denied) return denied
@@ -25,8 +35,19 @@ export async function PATCH(request: Request, ctx: Ctx) {
   const [cur] = await db.select().from(calendarEvents).where(eq(calendarEvents.id, id)).limit(1)
   if (!cur) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   const [linked] = await db.select({ id: leaveRequests.id }).from(leaveRequests).where(eq(leaveRequests.calendarEventId, id)).limit(1)
-  if (linked) return NextResponse.json({ error: 'This entry comes from a leave request: delete it and add it again' }, { status: 400 })
-  const parsed = parseEventBody((await request.json().catch(() => ({}))) as Record<string, unknown>, false)
+  const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+  if (linked) {
+    const { leave_type: kind, start_date: from, end_date: to } = body
+    if (!isLeaveType(kind)) return NextResponse.json({ error: 'Choose the kind of leave' }, { status: 400 })
+    if (!isValidYmd(from) || !isValidYmd(to) || to < from) return NextResponse.json({ error: 'Choose the first and the last day' }, { status: 400 })
+    if (listYmd(from, to).length > MAX_LEAVE_DAYS) return NextResponse.json({ error: `Leave can be at most ${MAX_LEAVE_DAYS} days in one entry` }, { status: 400 })
+    const session = await auth()
+    const failed = await updateLeaveOfEvent(id, { leaveType: kind, startDate: from, endDate: to, reason: String(body.notes ?? '').trim().slice(0, 2000) }, session!.user!.id!)
+    if (failed) return NextResponse.json({ error: failed.error }, { status: failed.status })
+    await syncLinkedGoogleEvents(id).catch(() => {})
+    return NextResponse.json({ ok: true })
+  }
+  const parsed = parseEventBody(body, false)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 })
   const end = parsed.values.endDate ?? cur.endDate
   const start = parsed.values.startDate ?? cur.startDate

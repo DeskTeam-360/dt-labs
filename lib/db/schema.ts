@@ -1536,3 +1536,33 @@ export const qualityReports = pgTable(
   },
   (t) => [index('quality_reports_user_idx').on(t.userId, t.incidentDate), index('quality_reports_ticket_idx').on(t.ticketId), index('quality_reports_date_idx').on(t.incidentDate)]
 )
+
+export const companyHabits = pgTable('company_habits', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  companyId: uuid('company_id').notNull().references(() => companies.id, { onDelete: 'cascade' }),
+  content: text('content').notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+})
+
+export const userLeaveBalances = pgTable('user_leave_balances', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  year: integer('year').notNull(),
+  leaveType: varchar('leave_type', { length: 20 }).notNull(),
+  quotaDays: integer('quota_days').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+})
+
+export const employeeInfos = pgTable('employee_infos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  title: varchar('title', { length: 200 }).notNull(),
+  groupName: varchar('group_name', { length: 100 }).notNull(),
+  content: text('content').notNull().default(''),
+  sortOrder: integer('sort_order').notNull().default(0),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: ts('created_at').notNull().defaultNow(),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+})

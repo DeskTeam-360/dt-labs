@@ -25,6 +25,7 @@ import {
   TabUsers,
   TabWebsites,
 } from '@/components/company'
+import TabCompanyHabits from '@/components/company/TabCompanyHabits'
 import TabCompanyPics from '@/components/company/TabCompanyPics'
 import TabCompanySkills from '@/components/company/TabCompanySkills'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
@@ -496,6 +497,11 @@ export default function CompanyDetailContent({
     ...(isCustomer
       ? []
       : [
+          {
+            key: 'habits',
+            label: 'Habits',
+            children: <TabCompanyHabits companyId={companyData.id} canEdit={canEdit} />,
+          },
           {
             key: 'pics',
             label: 'PIC',

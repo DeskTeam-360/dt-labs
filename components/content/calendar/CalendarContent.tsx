@@ -1,11 +1,13 @@
 'use client'
 
 import { DeleteOutlined, EditOutlined, GoogleOutlined, LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
-import { Alert, Badge, Button, Calendar, Card, Checkbox, DatePicker, Flex, Form, Input, Layout, message, Modal, Popconfirm, Popover, Segmented, Select, Space, Switch, Tag, Typography } from 'antd'
+import { Alert, Badge, Button, Calendar, Card, Checkbox, DatePicker, Flex, Form, Input, Layout, message, Modal, Popconfirm, Popover, Segmented, Select, Space, Switch, Tabs, Tag, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import LeaveBalancePanel from '@/components/content/leave/LeaveBalancePanel'
+import { LeaveRequestsPanel } from '@/components/content/leave/LeaveRequestContent'
 import AdminMainColumn from '@/components/layout/AdminMainColumn'
 import AdminSidebar from '@/components/layout/AdminSidebar'
 import { CALENDAR_EVENT_TYPES, CALENDAR_TYPE_META, type CalendarEventOut, type CalendarEventType } from '@/lib/calendar-events'
@@ -42,6 +44,8 @@ const isLeaveChoice = (t?: string) => !!t && t.startsWith('leave:')
  */
 export default function CalendarContent({ user }: { user: { id: string; email?: string | null; name?: string | null; role?: string | null } }) {
   const [collapsed, setCollapsed] = useState(false)
+  const [tab, setTab] = useState('calendar')
+  const isManager = ['admin', 'operations'].includes((user.role ?? '').toLowerCase())
   const [scope, setScope] = useState<'mine' | 'all'>('mine')
   const [month, setMonth] = useState<Dayjs>(dayjs())
   const [selected, setSelected] = useState<Dayjs>(dayjs())
@@ -168,6 +172,15 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
 
   const openForm = (row: CalendarEventOut | 'new', range?: [Dayjs, Dayjs]) => {
     setEditing(row)
+    if (row !== 'new' && row.type === 'leave') {
+      // Leave that came from a request is edited with its kind of leave.
+      fetch(`/api/calendar/events/${row.id}`, { credentials: 'include' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j: { leave: { leave_type: string; reason: string } | null } | null) => {
+          if (j?.leave) form.setFieldsValue({ type: `leave:${j.leave.leave_type}`, notes: j.leave.reason })
+        })
+        .catch(() => {})
+    }
     if (row === 'new') {
       form.resetFields()
       form.setFieldsValue({ type: 'leave:annual', range: range ?? [dayjs(), dayjs()], user_id: user.id, repeat_yearly: false })
@@ -230,6 +243,8 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
       const url = leave ? '/api/leave-requests' : isNew ? '/api/calendar/events' : `/api/calendar/events/${(editing as CalendarEventOut).id}`
       const body = leave
         ? { leave_type: v.type.slice(6), from: start, to: end, reason: v.notes ?? '', user_id: v.user_id ?? user.id }
+        : isLeaveChoice(v.type)
+        ? { leave_type: v.type.slice(6), start_date: start, end_date: end, notes: v.notes ?? '' }
         : { type: v.type, title: v.title, user_id: v.user_id ?? null, start_date: start, end_date: end, repeat_yearly: !!v.repeat_yearly, notes: v.notes ?? null }
       const res = await fetch(url, { method: isNew ? 'POST' : 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = (await res.json().catch(() => ({}))) as { error?: string; status?: string }
@@ -296,7 +311,20 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
       <AdminSidebar user={{ ...user, role: user.role ?? undefined }} collapsed={collapsed} onCollapse={setCollapsed} />
       <AdminMainColumn collapsed={collapsed} user={user}>
         <Content style={{ padding: 24, margin: '0 auto', width: '100%', maxWidth: 1200 }}>
-          <Space orientation="vertical" size="large" style={{ width: '100%' }}>
+          <Tabs
+            activeKey={tab}
+            onChange={setTab}
+            items={[
+              { key: 'calendar', label: 'Calendar' },
+              { key: 'requests', label: 'Leave requests' },
+              { key: 'balance', label: 'My leave balance' },
+              { key: 'history', label: 'My leave history' },
+            ]}
+          />
+          {tab === 'requests' ? <LeaveRequestsPanel manager={isManager} /> : null}
+          {tab === 'balance' ? <LeaveBalancePanel userId={user.id} view="balance" /> : null}
+          {tab === 'history' ? <LeaveBalancePanel userId={user.id} view="history" /> : null}
+          <Space orientation="vertical" size="large" style={{ width: '100%', display: tab === 'calendar' ? undefined : 'none' }}>
             <Flex justify="space-between" align="center" wrap gap={12}>
               <div>
                 <Title level={2} style={{ margin: 0 }}>Calendar</Title>
@@ -470,7 +498,7 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
                               </div>
                               {canEdit ? (
                                 <Space size={4}>
-                                  {e.type !== 'leave' ? <Button size="small" icon={<EditOutlined />} onClick={() => openForm(e)} aria-label="Edit entry" /> : null}
+                                  <Button size="small" icon={<EditOutlined />} onClick={() => openForm(e)} aria-label="Edit entry" />
                                   <Popconfirm title="Delete this entry?" description={e.repeat_yearly ? 'It repeats every year; all years are removed.' : e.type === 'leave' ? 'The days are given back in team availability.' : undefined} okText="Delete" onConfirm={() => void remove(e.id)}>
                                     <Button size="small" danger icon={<DeleteOutlined />} aria-label="Delete entry" />
                                   </Popconfirm>
@@ -572,16 +600,16 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
           <Form.Item name="type" label="Type" rules={[{ required: true }]}>
             <Select
               options={
-                (editing === 'new'
+                (editing === 'new' || isLeaveChoice(formType)
                   ? [
                       { label: 'Leave', options: LEAVE_TYPES.map((t) => ({ value: `leave:${t.value}`, label: t.label })) },
-                      ...(canEdit ? [{ label: 'Other', options: CALENDAR_EVENT_TYPES.filter((t) => t !== 'leave').map((t) => ({ value: t, label: CALENDAR_TYPE_META[t].label })) }] : []),
+                      ...(canEdit && editing === 'new' ? [{ label: 'Other', options: CALENDAR_EVENT_TYPES.filter((t) => t !== 'leave').map((t) => ({ value: t, label: CALENDAR_TYPE_META[t].label })) }] : []),
                     ]
                   : CALENDAR_EVENT_TYPES.map((t) => ({ value: t, label: CALENDAR_TYPE_META[t].label }))) as TypeOption[]
               }
             />
           </Form.Item>
-          {canEdit ? (
+          {canEdit && (editing === 'new' || !isLeaveChoice(formType)) ? (
             <Form.Item
               name="user_id"
               label="Person"

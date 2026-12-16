@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useSession } from 'next-auth/react'
 import { useCallback, useEffect, useMemo,useRef, useState } from 'react'
 
+import LeaveBalancePanel from '@/components/content/leave/LeaveBalancePanel'
 import MyTeamReportCard from '@/components/profile/MyTeamReportCard'
 import ProfileIntegrations from '@/components/profile/ProfileIntegrations'
 import UserSkillsField from '@/components/skills/UserSkillsField'
@@ -1615,6 +1616,15 @@ export default function UserDetailContent({ user: currentUser, userData: initial
                             />
                           </Card>
                         ),
+                      },
+                    ]
+                  : []),
+                ...(!isCustomer && userData?.id && (isOwnProfile || ['admin', 'operations'].includes(((currentUser as { role?: string }).role ?? '').toLowerCase()))
+                  ? [
+                      {
+                        key: 'leave',
+                        label: 'Leave',
+                        children: <LeaveBalancePanel userId={String(userData.id)} />,
                       },
                     ]
                   : []),

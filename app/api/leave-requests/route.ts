@@ -20,9 +20,12 @@ async function staff() {
 export async function GET(request: Request) {
   const me = await staff()
   if (me.error) return me.error
-  if (!isLeaveManager(me.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  const status = new URL(request.url).searchParams.get('status')
-  const rows = await db.select().from(leaveRequests).where(status ? eq(leaveRequests.status, status) : undefined).orderBy(desc(leaveRequests.createdAt)).limit(300)
+  const sp = new URL(request.url).searchParams
+  // ?mine=1: your own requests, for every team member.
+  const mine = sp.get('mine') === '1'
+  if (!mine && !isLeaveManager(me.role)) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const status = sp.get('status')
+  const rows = await db.select().from(leaveRequests).where(and(status ? eq(leaveRequests.status, status) : undefined, mine ? eq(leaveRequests.userId, me.id) : undefined)).orderBy(desc(leaveRequests.createdAt)).limit(300)
   const ids = [...new Set(rows.flatMap((r) => [r.userId, r.decidedBy].filter(Boolean) as string[]))]
   const names = new Map<string, string>()
   if (ids.length) for (const u of await db.select({ id: users.id, fullName: users.fullName, email: users.email }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.fullName || u.email)

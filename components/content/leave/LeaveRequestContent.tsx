@@ -35,6 +35,24 @@ const fmtRange = (a: string, b: string) => (a === b ? day(a) : `${day(a)} to ${d
 /** Leave requests for administrators and operations (HR): decide the waiting ones. Leave is asked and entered from the Calendar. */
 export default function LeaveRequestContent({ user }: { user: { id: string; email?: string | null; name?: string | null; role?: string | null } }) {
   const [collapsed, setCollapsed] = useState(false)
+  return (
+    <Layout style={{ minHeight: '100vh' }}>
+      <AdminSidebar user={{ ...user, role: user.role ?? undefined }} collapsed={collapsed} onCollapse={setCollapsed} />
+      <AdminMainColumn collapsed={collapsed} user={user}>
+        <Content style={{ padding: 24, width: '100%' }}>
+          <Title level={2} style={{ marginTop: 0, marginBottom: 4 }}>Leave requests</Title>
+          <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
+            Leave is asked and entered from the <Link href="/calendar">Calendar</Link>. Waiting requests are decided here.
+          </Text>
+          <LeaveRequestsPanel manager />
+        </Content>
+      </AdminMainColumn>
+    </Layout>
+  )
+}
+
+/** The requests themselves: administrators and HR see everyone's and decide; other team members see their own and can cancel a waiting one. */
+export function LeaveRequestsPanel({ manager }: { manager: boolean }) {
   const params = useSearchParams()
   const [rows, setRows] = useState<LeaveRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -48,7 +66,7 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
 
   useEffect(() => {
     let cancelled = false
-    fetch('/api/leave-requests', { credentials: 'include' })
+    fetch(manager ? '/api/leave-requests' : '/api/leave-requests?mine=1', { credentials: 'include' })
       .then(async (r) => {
         const j = await r.json().catch(() => ({}))
         if (!r.ok) throw new Error(j.error || 'Could not load')
@@ -61,7 +79,7 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
     return () => {
       cancelled = true
     }
-  }, [reloadKey])
+  }, [manager, reloadKey])
 
   const openDecision = useCallback((row: LeaveRow, action: 'approve' | 'reject') => {
     setDecision({ row, action })
@@ -99,23 +117,22 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
     setReloadKey((k) => k + 1)
   }
 
+  const cancel = async (id: string) => {
+    const res = await fetch(`/api/leave-requests/${id}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'cancel' }) })
+    if (!res.ok) return void message.error(((await res.json().catch(() => ({}))) as { error?: string }).error || 'Could not cancel')
+    setReloadKey((k) => k + 1)
+  }
+
   const waiting = rows.filter((r) => r.status === 'pending')
   const shown = view === 'pending' ? waiting : rows
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
-      <AdminSidebar user={{ ...user, role: user.role ?? undefined }} collapsed={collapsed} onCollapse={setCollapsed} />
-      <AdminMainColumn collapsed={collapsed} user={user}>
-        <Content style={{ padding: 24, width: '100%' }}>
-          <Title level={2} style={{ marginTop: 0, marginBottom: 4 }}>Leave requests</Title>
-          <Text type="secondary" style={{ display: 'block', marginBottom: 16 }}>
-            Leave is asked and entered from the <Link href="/calendar">Calendar</Link>. Waiting requests are decided here.
-          </Text>
+    <>
           <Segmented
             style={{ marginBottom: 16 }}
             value={view}
             onChange={(v) => setView(v as 'pending' | 'all')}
-            options={[{ value: 'pending', label: `To decide (${waiting.length})` }, { value: 'all', label: 'History' }]}
+            options={[{ value: 'pending', label: `${manager ? 'To decide' : 'Waiting'} (${waiting.length})` }, { value: 'all', label: 'History' }]}
           />
           <Card variant="borderless" style={{ borderRadius: 14 }} styles={{ body: { padding: 0 } }}>
             <Table
@@ -143,7 +160,9 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
                 {
                   title: '',
                   render: (_: unknown, r: LeaveRow) =>
-                    r.can_decide ? (
+                    !manager ? (
+                      r.status === 'pending' ? <Button size="small" onClick={() => void cancel(r.id)}>Cancel</Button> : null
+                    ) : r.can_decide ? (
                       <Space>
                         <Button size="small" type="primary" onClick={() => openDecision(r, 'approve')}>Approve</Button>
                         <Button size="small" danger onClick={() => openDecision(r, 'reject')}>Reject</Button>
@@ -179,8 +198,6 @@ export default function LeaveRequestContent({ user }: { user: { id: string; emai
               </Space>
             ) : null}
           </Modal>
-        </Content>
-      </AdminMainColumn>
-    </Layout>
+    </>
   )
 }

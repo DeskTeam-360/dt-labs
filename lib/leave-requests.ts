@@ -144,6 +144,29 @@ export async function undoLeaveOfEvent(eventId: string, by: string) {
   await db.update(leaveRequests).set({ status: 'cancelled', decidedBy: by, decidedAt: new Date(), calendarEventId: null }).where(eq(leaveRequests.id, req.id))
 }
 
+/** An approved leave was changed from the calendar: move the request, its calendar entry and its days in team availability. */
+export async function updateLeaveOfEvent(eventId: string, next: { leaveType: string; startDate: string; endDate: string; reason: string }, by: string): Promise<{ error: string; status: number } | null> {
+  const [req] = await db.select().from(leaveRequests).where(eq(leaveRequests.calendarEventId, eventId)).limit(1)
+  if (!req) return { error: 'Leave not found', status: 404 }
+  const [clash] = await db
+    .select({ id: leaveRequests.id })
+    .from(leaveRequests)
+    .where(and(ne(leaveRequests.id, req.id), eq(leaveRequests.userId, req.userId), inArray(leaveRequests.status, ['pending', 'approved']), lte(leaveRequests.startDate, next.endDate), gte(leaveRequests.endDate, next.startDate)))
+    .limit(1)
+  if (clash) return { error: 'This person already has leave or a waiting request on some of these days', status: 409 }
+  const [u] = await db.select({ fullName: users.fullName, email: users.email }).from(users).where(eq(users.id, req.userId)).limit(1)
+  await db
+    .delete(userDailyCapacity)
+    .where(and(eq(userDailyCapacity.userId, req.userId), gte(userDailyCapacity.capacityDate, req.startDate), lte(userDailyCapacity.capacityDate, req.endDate), inArray(userDailyCapacity.reason, ['leave', 'sick']), eq(userDailyCapacity.source, 'manual')))
+  await markLeaveInAvailability(req.userId, next.startDate, next.endDate, by, next.leaveType === 'sick' ? 'sick' : 'leave')
+  await db.update(leaveRequests).set({ leaveType: next.leaveType, startDate: next.startDate, endDate: next.endDate, reason: next.reason }).where(eq(leaveRequests.id, req.id))
+  await db
+    .update(calendarEvents)
+    .set({ title: `${u?.fullName || u?.email || 'Team member'} - ${leaveLabel(next.leaveType)}`.slice(0, 200), startDate: next.startDate, endDate: next.endDate, notes: next.reason || null })
+    .where(eq(calendarEvents.id, eventId))
+  return null
+}
+
 const fmtRange = (a: string, b: string) => (a === b ? a : `${a} to ${b}`)
 const SHELL = (inner: string) => `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:14px;color:#1f2430;max-width:560px">${inner}</div>`
 const button = (href: string, label: string, color: string) => `<a href="${href}" style="display:inline-block;background:${color};color:#fff;text-decoration:none;padding:9px 18px;border-radius:8px;font-weight:600;margin-right:8px">${label}</a>`

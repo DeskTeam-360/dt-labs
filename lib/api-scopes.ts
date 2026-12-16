@@ -418,6 +418,8 @@ Examples:
 
 const TICKET_DETAIL_SKILL = `## Ticket detail and comments (scope \`ticket-detail:read\`)
 
+When the ticket's company has habits, the answer has \`company_habits\` (a list of texts): how this company wants its work done. Read and follow them.
+
 \`\`\`
 GET /api/v1/tickets/1234
 GET /api/v1/tickets/1234?comments=true

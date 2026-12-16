@@ -403,6 +403,7 @@ export const MCP_INSTRUCTIONS = [
   'DeskTeam360 helpdesk. Times are in WIB (UTC+7). Every call is made with the user\'s API key and sees only what that key and its owner may see.',
   'Tools that say CHANGES DATA change real tickets and can email customers or notify people: show the user what will change and wait for a clear yes first.',
   'Notes are internal. Never present an internal note as something the customer was told.',
+  'When a ticket answer has company_habits, that is how this company wants its work done: read them and follow them.',
   'When a ticket answer has quality_reminders, those are recorded mistakes of the key owner in the last 30 days: read them, avoid repeating them in this work, and tell the user which apply.',
   'If a call answers with a rate limit (429), tell the user the limit and the reset_at time, and do not retry before then.',
   'Lists that can be long say has_more and next_offset: keep asking with offset=next_offset until has_more is false before you total or compare anything.',

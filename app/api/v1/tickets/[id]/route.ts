@@ -7,6 +7,7 @@ import { csv, hours, htmlToText, siteUrl, ticketVisibility, toWibIso } from '@/l
 import {
   commentAttachments,
   companies,
+  companyHabits,
   db,
   teams,
   ticketAssignees,
@@ -164,6 +165,11 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     }))
   }
 
+  // How this company likes things done. A failure here must not hide the ticket.
+  const habits = t.companyId
+    ? await db.select({ content: companyHabits.content }).from(companyHabits).where(eq(companyHabits.companyId, t.companyId)).orderBy(asc(companyHabits.createdAt)).catch(() => [])
+    : []
+
   // Read through an API key (MCP): remind the key owner of their own recorded mistakes of the last 30 days.
   const quality = request.headers.get('authorization') ? await qualityReminders(me.id).catch(() => null) : null
 
@@ -195,6 +201,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
         .map((p) => ({ full_name: p.fullName ?? p.email, email: p.email, tracked_hours: hours(bySeconds.get(p.id) ?? 0) }))
         .sort((a, b) => b.tracked_hours - a.tracked_hours),
     },
+    ...(habits.length ? { company_habits: habits.map((h) => h.content) } : {}),
     ...(quality ? { quality_reminders: quality } : {}),
     ...(comments ? { comments_total: commentsTotal, comments_shown: comments.length, comments } : {}),
   })
