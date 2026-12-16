@@ -4,6 +4,9 @@ import { db, holidays, leaveRequests, userLeaveBalances } from '@/lib/db'
 import { LEAVE_TYPES } from '@/lib/leave-types'
 import { defaultCapacityFor, listYmd } from '@/lib/user-capacity'
 
+/** Days per year everybody has, until an administrator or HR sets another number for a person. A kind that is not listed has no allowance. */
+const DEFAULT_QUOTAS: Partial<Record<string, number>> = { annual: 7, block: 5, sick: 0 }
+
 /**
  * Leave of one person in one year: the allowance per kind (set by an administrator or HR), the working days used by approved leave
  * (weekends and holidays do not count), what is left, and the approved leave itself.
@@ -28,7 +31,7 @@ export async function loadLeaveBalance(userId: string, year: number) {
     return { id: l.id, leave_type: l.leaveType, start_date: l.startDate, end_date: l.endDate, reason: l.reason, days }
   })
   const balances = LEAVE_TYPES.map((t) => {
-    const quota = quotaRows.find((q) => q.leaveType === t.value)?.quotaDays ?? null
+    const quota = quotaRows.find((q) => q.leaveType === t.value)?.quotaDays ?? DEFAULT_QUOTAS[t.value] ?? null
     const used = history.filter((h) => h.leave_type === t.value).reduce((n, h) => n + h.days, 0)
     return { leave_type: t.value, label: t.label, quota, used, remaining: quota === null ? null : quota - used }
   })

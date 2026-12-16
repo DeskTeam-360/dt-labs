@@ -97,7 +97,7 @@ export default function LeaveBalancePanel({ userId, view = 'both' }: { userId: s
       <Modal title={`Leave allowance for ${year}`} open={open} onCancel={() => setOpen(false)} onOk={() => void save()} confirmLoading={saving} okText="Save" destroyOnHidden forceRender>
         <Form form={form} layout="vertical">
           {(data?.balances ?? []).map((b) => (
-            <Form.Item key={b.leave_type} name={b.leave_type} label={`${b.label} (days)`} extra="Leave empty for no allowance">
+            <Form.Item key={b.leave_type} name={b.leave_type} label={`${b.label} (days)`} extra="Leave empty to use the default for everybody">
               <InputNumber min={0} max={366} precision={0} style={{ width: 160 }} />
             </Form.Item>
           ))}
