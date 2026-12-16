@@ -183,7 +183,7 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
     }
     if (row === 'new') {
       form.resetFields()
-      form.setFieldsValue({ type: 'leave:annual', range: range ?? [dayjs(), dayjs()], user_id: user.id, repeat_yearly: false })
+      form.setFieldsValue({ type: 'leave:flexible', range: range ?? [dayjs(), dayjs()], user_id: user.id, repeat_yearly: false })
     } else {
       form.setFieldsValue({
         type: row.type,
