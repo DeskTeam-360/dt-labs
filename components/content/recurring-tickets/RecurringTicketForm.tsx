@@ -94,8 +94,8 @@ const DATE_OPTIONS = Array.from({ length: 31 }, (_, i) => ({
 
 const COMMON_TIMEZONES = [
   'UTC', 'Asia/Jakarta', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Bangkok',
-  'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles',
-  'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Australia/Sydney',
+  'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Mexico_City',
+  'Europe/London', 'Europe/Paris', 'Europe/Berlin', 'Europe/Skopje', 'Australia/Sydney',
 ]
 
 interface OptionItem { label: string; value: string | number }
