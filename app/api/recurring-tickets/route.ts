@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { isAdminOrManager } from '@/lib/auth-utils'
 import { db, recurringTicketRuns, recurringTickets } from '@/lib/db'
-import { computeNextRunAt, type Frequency, normalizeSpecificDates, normalizeYearDates } from '@/lib/recurring-ticket-schedule'
+import { computeNextRunAt, type Frequency, normalizeDueInDays, normalizeSpecificDates, normalizeYearDates } from '@/lib/recurring-ticket-schedule'
 import { cleanPrimary, validSkillIds } from '@/lib/skills'
 import {
   DEFAULT_RECURRING_VISIBILITY,
@@ -124,6 +124,7 @@ export async function POST(req: NextRequest) {
       nextRunAt: nextRunAt ?? undefined,
       ticketStatus: ticket_status ?? null,
       ticketPriority: ticket_priority || null,
+      dueInDays: normalizeDueInDays(body.due_in_days),
       teamId: team_id ?? null,
       companyId: company_id ?? null,
 

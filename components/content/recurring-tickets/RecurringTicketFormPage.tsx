@@ -3,6 +3,7 @@
 import 'react-quill-new/dist/quill.snow.css'
 
 import {
+  Alert,
   Button,
   Checkbox,
   Col,
@@ -132,6 +133,7 @@ export interface RecurringTicketFormValues {
   nextRunAt: string | null
   ticketStatus: string | null
   ticketPriority: number | null
+  dueInDays: number | null
   visibility: string | null
   companyId: string | null
   teamId: string | null
@@ -145,9 +147,11 @@ export interface RecurringTicketFormValues {
 
 interface Props {
   initialValues: RecurringTicketFormValues | null
+  /** Title of the rule this new one is copied from. */
+  duplicateOf?: string
 }
 
-export default function RecurringTicketFormPage({ initialValues }: Props) {
+export default function RecurringTicketFormPage({ initialValues, duplicateOf }: Props) {
   const router = useRouter()
   const { data: session } = useSession()
   const sessionUser = session?.user as { id?: string; name?: string | null; email?: string | null; role?: string } | undefined
@@ -157,7 +161,7 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
   const [loadingOptions, setLoadingOptions] = useState(true)
   const [description, setDescription] = useState<string>(initialValues?.description ?? '')
   const frequency = Form.useWatch('frequency', form)
-  const isEdit = !!initialValues
+  const isEdit = !!initialValues?.id
 
   const [companies, setCompanies] = useState<OptionItem[]>([])
   const [teams, setTeams] = useState<OptionItem[]>([])
@@ -207,6 +211,7 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
         end_date: initialValues.endDate ? dayjs(initialValues.endDate) : null,
         ticket_status: initialValues.ticketStatus ?? 'open',
         ticket_priority: initialValues.ticketPriority || null,
+        due_in_days: initialValues.dueInDays,
         visibility: initialValues.visibility ?? DEFAULT_RECURRING_VISIBILITY,
         company_id: initialValues.companyId ?? null,
         team_id: initialValues.teamId ?? null,
@@ -255,6 +260,7 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
         end_date: values.end_date ? (values.end_date as dayjs.Dayjs).format('YYYY-MM-DD') : null,
         ticket_status: values.ticket_status || 'open',
         ticket_priority: values.ticket_priority || null,
+        due_in_days: values.due_in_days ?? null,
         visibility: values.visibility ?? DEFAULT_RECURRING_VISIBILITY,
         company_id: values.company_id || null,
         team_id: values.team_id || null,
@@ -300,11 +306,20 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
         `}</style>
         <div style={{ padding: '24px 32px', maxWidth: 820 }}>
           <Title level={4} style={{ marginBottom: 4 }}>
-            {isEdit ? 'Edit recurring ticket' : 'New recurring ticket'}
+            {isEdit ? 'Edit recurring ticket' : duplicateOf ? 'Duplicate recurring ticket' : 'New recurring ticket'}
           </Title>
           <Text type="secondary" style={{ fontSize: 13 }}>
             {isEdit ? `Editing: ${initialValues?.title}` : 'Configure a ticket that auto-creates on a schedule.'}
           </Text>
+
+          {duplicateOf && (
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginTop: 16 }}
+              title={`Copied from "${duplicateOf}". Choose the company and contact for this one, and check the title and description.`}
+            />
+          )}
 
           {loadingOptions ? (
             <div style={{ textAlign: 'center', padding: 48 }}><Spin /></div>
@@ -485,6 +500,11 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
                 <Col span={12}>
                   <Form.Item name="ticket_priority" label="Priority (1=highest, blank=lowest)">
                     <InputNumber min={1} placeholder="Lowest" style={{ width: '100%' }} />
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="due_in_days" label="Due after (days)" extra="Counted from when the ticket is created, weekends included. Blank = no due date.">
+                    <InputNumber min={1} max={365} precision={0} placeholder="No due date" style={{ width: '100%' }} />
                   </Form.Item>
                 </Col>
               </Row>

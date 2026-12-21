@@ -869,6 +869,8 @@ export const recurringTickets = pgTable('recurring_tickets', {
   nextRunAt: ts('next_run_at'),
   ticketStatus: varchar('ticket_status', { length: 128 }),
   ticketPriority: integer('ticket_priority').default(0),
+  /** Tickets are due this many days after they are created; null = no due date. */
+  dueInDays: integer('due_in_days'),
   teamId: uuid('team_id'),
   companyId: uuid('company_id'),
   assigneeIds: jsonb('assignee_ids').$type<string[]>().default([]),

@@ -52,6 +52,12 @@ export function normalizeSpecificDates(value: unknown): number[] {
   )].sort((a, b) => a - b)
 }
 
+/** Days until the due date (1-365), or null for no due date. */
+export function normalizeDueInDays(value: unknown): number | null {
+  const n = value == null || value === '' ? NaN : Number(value)
+  return Number.isInteger(n) && n >= 1 && n <= 365 ? n : null
+}
+
 /** Convert 'HH:MM' + YYYY-MM-DD + timezone → UTC Date */
 function localDayAtTime(ymd: string, timeOfDay: string, tz: string): Date {
   const [h, m] = timeOfDay.split(':').map(Number)

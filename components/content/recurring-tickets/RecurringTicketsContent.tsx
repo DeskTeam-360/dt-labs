@@ -2,6 +2,7 @@
 
 import {
   ClockCircleOutlined,
+  CopyOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
@@ -320,6 +321,12 @@ export default function RecurringTicketsContent({ user }: Props) {
             <Button
               icon={<EditOutlined />}
               onClick={() => router.push(`/settings/recurring-tickets/${row.id}/edit`)}
+            />
+          </Tooltip>
+          <Tooltip title="Duplicate">
+            <Button
+              icon={<CopyOutlined />}
+              onClick={() => router.push(`/settings/recurring-tickets/new?from=${row.id}`)}
             />
           </Tooltip>
           <Tooltip title="Delete">

@@ -85,6 +85,7 @@ export async function runRecurringRule(rule: Rule, now: Date, mode: RunMode): Pr
           description,
           status: rule.ticketStatus ?? 'open',
           priority: rule.companyId ? null : rule.ticketPriority || null,
+          dueDate: rule.dueInDays ? new Date(now.getTime() + rule.dueInDays * 86_400_000) : null,
           teamId: rule.teamId ?? null,
           companyId: rule.companyId ?? null,
           typeId: rule.ticketTypeId ?? null,

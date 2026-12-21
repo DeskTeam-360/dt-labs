@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { isAdminOrManager } from '@/lib/auth-utils'
 import { db, recurringTicketRuns, recurringTickets } from '@/lib/db'
-import { computeNextRunAt, type Frequency, normalizeSpecificDates, normalizeYearDates } from '@/lib/recurring-ticket-schedule'
+import { computeNextRunAt, type Frequency, normalizeDueInDays, normalizeSpecificDates, normalizeYearDates } from '@/lib/recurring-ticket-schedule'
 import { cleanPrimary, validSkillIds } from '@/lib/skills'
 import { isTicketVisibilityLevel } from '@/lib/ticket-visibility'
 
@@ -98,6 +98,7 @@ export async function PATCH(
   if (body.is_active !== undefined) updates.isActive = Boolean(body.is_active)
   if (body.ticket_status !== undefined) updates.ticketStatus = body.ticket_status ?? null
   if (body.ticket_priority !== undefined) updates.ticketPriority = body.ticket_priority || null
+  if (body.due_in_days !== undefined) updates.dueInDays = normalizeDueInDays(body.due_in_days)
   if (body.team_id !== undefined) updates.teamId = body.team_id ?? null
   if (body.company_id !== undefined) updates.companyId = body.company_id ?? null
 
