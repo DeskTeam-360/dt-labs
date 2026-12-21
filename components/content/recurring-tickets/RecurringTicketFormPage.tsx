@@ -212,7 +212,7 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
         team_id: initialValues.teamId ?? null,
         ticket_type_id: initialValues.ticketTypeId ?? null,
         contact_user_id: initialValues.contactUserId ?? null,
-        assignee_ids: Array.isArray(initialValues.assigneeIds) && initialValues.assigneeIds.length > 0 ? initialValues.assigneeIds[0] : null,
+        assignee_ids: Array.isArray(initialValues.assigneeIds) ? initialValues.assigneeIds : [],
         tag_ids: initialValues.tagIds ?? [],
         skill_ids: initialValues.skillIds ?? [],
         primary_skill_id: initialValues.primarySkillId ?? null,
@@ -260,7 +260,7 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
         team_id: values.team_id || null,
         ticket_type_id: values.ticket_type_id || null,
         contact_user_id: values.contact_user_id || null,
-        assignee_ids: values.assignee_ids ? [values.assignee_ids] : [],
+        assignee_ids: values.assignee_ids ?? [],
         tag_ids: Array.isArray(values.tag_ids) ? values.tag_ids : [],
         skill_ids: Array.isArray(values.skill_ids) ? values.skill_ids : [],
         primary_skill_id: values.primary_skill_id || null,
@@ -434,7 +434,7 @@ export default function RecurringTicketFormPage({ initialValues }: Props) {
                 </Col>
                 <Col span={12}>
                   <Form.Item name="assignee_ids" label="Assignee">
-                    <Select allowClear showSearch placeholder="Search by name or email"
+                    <Select mode="multiple" allowClear showSearch placeholder="Search by name or email"
                       optionFilterProp="label" options={contacts} />
                   </Form.Item>
                 </Col>

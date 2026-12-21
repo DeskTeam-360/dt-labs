@@ -123,6 +123,7 @@ export async function PATCH(
 
   if (scheduleChanged) {
     const merged = { ...existing, ...updates }
+    // null (not undefined, which the update would skip) clears an old date, so a finished rule can not fire again.
     if (merged.isActive) {
       const schedule = {
         frequency: merged.frequency as Frequency,
@@ -134,9 +135,9 @@ export async function PATCH(
         startDate: merged.startDate,
         endDate: merged.endDate,
       }
-      updates.nextRunAt = computeNextRunAt(schedule, new Date()) ?? undefined
+      updates.nextRunAt = computeNextRunAt(schedule, new Date())
     } else {
-      updates.nextRunAt = undefined
+      updates.nextRunAt = null
     }
   }
 

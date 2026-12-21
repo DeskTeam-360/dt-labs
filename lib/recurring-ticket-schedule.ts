@@ -78,6 +78,13 @@ function localDayAtTime(ymd: string, timeOfDay: string, tz: string): Date {
   return new Date(targetUtc)
 }
 
+/** The calendar date ('YYYY-MM-DD') of a moment in the given timezone */
+export function localYmd(at: Date, tz: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(at)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
 /** Returns the day-of-week (0=Sun…6=Sat) for a 'YYYY-MM-DD' string in the given timezone */
 function dowInTz(ymd: string, tz: string): number {
   const [y, m, d] = ymd.split('-').map(Number)
@@ -152,8 +159,9 @@ export function computeNextRunAt(
   }
 
   // Walk forward day by day (max 400 days, or 4 years and a bit for dates of the year, to avoid an endless loop)
-  // Start from today so a rule created/updated mid-day can still fire today
-  let candidate = after.toISOString().slice(0, 10)
+  // Start from today in the rule's timezone (the UTC date is already tomorrow in an American evening),
+  // so a rule created/updated mid-day can still fire today
+  let candidate = localYmd(after, schedule.timezone)
   if (candidate < schedule.startDate) candidate = schedule.startDate
 
   const maxDays = schedule.frequency === 'specific_year_date' ? 1500 : 400

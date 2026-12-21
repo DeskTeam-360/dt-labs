@@ -1,5 +1,7 @@
 import dayjs from 'dayjs'
 
+import { localYmd } from '@/lib/recurring-ticket-schedule'
+
 /**
  * Supported template variables for recurring ticket title/description:
  *
@@ -36,8 +38,9 @@ function normalizeTemplateSource(text: string): string {
     .replace(/\uff5d/g, '}')
 }
 
-export function applyRecurringTicketTemplate(text: string, at: Date = new Date()): string {
-  const d = dayjs(at)
+/** Dates are those of the rule's timezone, not of the server. */
+export function applyRecurringTicketTemplate(text: string, at: Date, timezone: string): string {
+  const d = dayjs(localYmd(at, timezone))
   const prev = d.subtract(1, 'day')
   const next = d.add(1, 'day')
   const prevMonth = d.subtract(1, 'month')
