@@ -2,6 +2,7 @@ import { and, eq, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm'
 
 import { keepActiveUserIds } from '@/lib/active-users'
 import { db, recurringTicketRuns, recurringTickets, tags, ticketAssignees, tickets, ticketTags } from '@/lib/db'
+import { notifyTicketUsers } from '@/lib/firebase/ticket-notifications-server'
 import { sendRecurringTicketCreatedEmail } from '@/lib/recurring-ticket-email'
 import { computeNextRunAt, type Frequency, localYmd } from '@/lib/recurring-ticket-schedule'
 import { applyRecurringTicketTemplate } from '@/lib/recurring-ticket-template'
@@ -46,10 +47,11 @@ function nextScheduledRun(rule: Rule, now: Date): Date | null {
 export async function runRecurringRule(rule: Rule, now: Date, mode: RunMode): Promise<{ ticketId: number } | null> {
   let ticketId: number | null
   let title = ''
+  let assigneeIds: string[] = []
   try {
     title = applyRecurringTicketTemplate(rule.title, now, rule.timezone)
     const description = rule.description ? applyRecurringTicketTemplate(rule.description, now, rule.timezone) : null
-    const assigneeIds = await keepActiveUserIds([...new Set(Array.isArray(rule.assigneeIds) ? rule.assigneeIds : [])])
+    assigneeIds = await keepActiveUserIds([...new Set(Array.isArray(rule.assigneeIds) ? rule.assigneeIds : [])])
 
     const changes: Partial<Rule> = { lastRunAt: now, updatedAt: now }
     if (mode !== 'just_run') {
@@ -135,6 +137,21 @@ export async function runRecurringRule(rule: Rule, now: Date, mode: RunMode): Pr
     .insert(recurringTicketRuns)
     .values({ recurringTicketId: rule.id, ticketId, ranAt: now, status: 'success' })
     .catch((e) => console.error(`[recurring-tickets] Could not log the run of rule ${rule.id}:`, e))
+  try {
+    // Nobody pressed a button, so there is no actor to leave out: the rule's creator is told too when they are assigned.
+    await notifyTicketUsers({
+      recipientUserIds: assigneeIds,
+      ticketId,
+      ticketTitle: title,
+      type: 'new_ticket_assignee',
+      title: 'New ticket assignment',
+      body: `You were assigned to "${title}" (recurring ticket)`,
+      actorUserId: '',
+      actorName: 'Recurring ticket',
+    })
+  } catch (e) {
+    console.error(`[recurring-tickets] Notifying assignees failed for rule ${rule.id} ticket #${ticketId}:`, e)
+  }
   try {
     await sendRecurringTicketCreatedEmail({
       ticketId,
