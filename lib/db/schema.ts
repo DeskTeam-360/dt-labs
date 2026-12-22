@@ -1067,6 +1067,8 @@ export const leaveRequests = pgTable(
     decidedAt: ts('decided_at'),
     decisionNote: text('decision_note'),
     calendarEventId: uuid('calendar_event_id'),
+    /** The ticket that tells HR about the request */
+    ticketId: integer('ticket_id').references(() => tickets.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [index('leave_requests_user_idx').on(t.userId, t.createdAt), index('leave_requests_status_idx').on(t.status), index('leave_requests_range_idx').on(t.startDate, t.endDate)]

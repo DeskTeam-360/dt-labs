@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, or } from 'drizzle-orm'
+import { and, eq, gte, lte, ne, or } from 'drizzle-orm'
 
 import { CALENDAR_EVENT_TYPES, type CalendarEventOut, type CalendarEventType, placeInYear } from '@/lib/calendar-events'
 import { calendarEvents, db, holidays, users } from '@/lib/db'
@@ -16,7 +16,8 @@ export async function loadCalendarEntries(from: string, to: string): Promise<{ e
       .select({ e: calendarEvents, userName: users.fullName, userEmail: users.email })
       .from(calendarEvents)
       .leftJoin(users, eq(calendarEvents.userId, users.id))
-      .where(or(eq(calendarEvents.repeatYearly, true), and(lte(calendarEvents.startDate, to), gte(calendarEvents.endDate, from)))),
+      // Holidays live in the holidays table only; old holiday entries were copied there (migration 124).
+      .where(and(ne(calendarEvents.type, 'holiday'), or(eq(calendarEvents.repeatYearly, true), and(lte(calendarEvents.startDate, to), gte(calendarEvents.endDate, from))))),
   ])
 
   const years = [...new Set([Number(from.slice(0, 4)), Number(to.slice(0, 4))])]

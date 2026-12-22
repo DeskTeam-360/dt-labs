@@ -1,31 +1,22 @@
-import { and, eq, gte, lte, sql } from 'drizzle-orm'
+import { and, gte, lte } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
-import { db, holidays, userDailyCapacity } from '@/lib/db'
-import { defaultCapacityFor, isValidYmd } from '@/lib/user-capacity'
+import { isAdminOrOperations } from '@/lib/auth-utils'
+import { db, holidays } from '@/lib/db'
+import { MAX_HOLIDAY_DAYS, removeHoliday, saveHoliday } from '@/lib/holidays'
+import { isValidYmd, listYmd } from '@/lib/user-capacity'
 
-async function requireAdmin() {
+async function requireManager() {
   const session = await auth()
   if (!session?.user?.id) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const role = ((session.user as { role?: string }).role ?? '').toLowerCase()
-  if (role !== 'admin') return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
+  if (!isAdminOrOperations((session.user as { role?: string }).role)) return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
   return { userId: session.user.id }
 }
 
-/** Reset automatic (non-manual) capacity rows on one date to the current default. */
-async function resetAutoRowsForDate(ymd: string) {
-  const [h] = await db.select({ d: holidays.holidayDate }).from(holidays).where(eq(holidays.holidayDate, ymd)).limit(1)
-  const def = defaultCapacityFor(ymd, new Set(h ? [ymd] : []))
-  await db
-    .update(userDailyCapacity)
-    .set({ hours: String(def.hours), reason: def.reason, updatedAt: new Date() })
-    .where(and(eq(userDailyCapacity.capacityDate, ymd), eq(userDailyCapacity.source, 'auto')))
-}
-
-/** GET /api/holidays?year=YYYY (admin) */
+/** GET /api/holidays?year=YYYY (admin and operations) */
 export async function GET(request: Request) {
-  const gate = await requireAdmin()
+  const gate = await requireManager()
   if (gate.error) return gate.error
   const year = new URL(request.url).searchParams.get('year') ?? String(new Date().getUTCFullYear())
   if (!/^\d{4}$/.test(year)) return NextResponse.json({ error: 'year must be YYYY' }, { status: 400 })
@@ -37,30 +28,34 @@ export async function GET(request: Request) {
   return NextResponse.json({ year, holidays: rows })
 }
 
-/** POST /api/holidays  { date, name } (admin) — also zeroes automatic capacity rows on that date. */
+/**
+ * POST /api/holidays { date, name, end_date?, replace_date? } (admin and operations)
+ * Saves the holiday on date..end_date and sets automatic capacity to 0. replace_date: the day being edited, when it moves.
+ */
 export async function POST(request: Request) {
-  const gate = await requireAdmin()
+  const gate = await requireManager()
   if (gate.error) return gate.error
-  const body = (await request.json().catch(() => null)) as { date?: unknown; name?: unknown } | null
-  const name = String(body?.name ?? '').trim()
-  if (!isValidYmd(body?.date) || !name) {
+  const body = (await request.json().catch(() => null)) as { date?: unknown; end_date?: unknown; replace_date?: unknown; name?: unknown } | null
+  const name = String(body?.name ?? '').trim().slice(0, 255)
+  const from = body?.date
+  const to = body?.end_date ?? from
+  if (!isValidYmd(from) || !isValidYmd(to) || !name) {
     return NextResponse.json({ error: 'date (YYYY-MM-DD) and name are required' }, { status: 400 })
   }
-  await db
-    .insert(holidays)
-    .values({ holidayDate: body.date, name: name.slice(0, 255), createdBy: gate.userId })
-    .onConflictDoUpdate({ target: holidays.holidayDate, set: { name: sql`excluded.name` } })
-  await resetAutoRowsForDate(body.date)
+  if (to < from) return NextResponse.json({ error: 'The end date is before the start date' }, { status: 400 })
+  if (listYmd(from, to).length > MAX_HOLIDAY_DAYS) return NextResponse.json({ error: `A holiday can be at most ${MAX_HOLIDAY_DAYS} days` }, { status: 400 })
+  const replaceDate = body?.replace_date ?? null
+  if (replaceDate !== null && !isValidYmd(replaceDate)) return NextResponse.json({ error: 'replace_date must be YYYY-MM-DD' }, { status: 400 })
+  await saveHoliday({ from, to, name, replaceDate, by: gate.userId })
   return NextResponse.json({ ok: true })
 }
 
-/** DELETE /api/holidays?date=YYYY-MM-DD (admin) */
+/** DELETE /api/holidays?date=YYYY-MM-DD (admin and operations) */
 export async function DELETE(request: Request) {
-  const gate = await requireAdmin()
+  const gate = await requireManager()
   if (gate.error) return gate.error
   const date = new URL(request.url).searchParams.get('date')
   if (!isValidYmd(date)) return NextResponse.json({ error: 'date must be YYYY-MM-DD' }, { status: 400 })
-  await db.delete(holidays).where(eq(holidays.holidayDate, date))
-  await resetAutoRowsForDate(date)
+  await removeHoliday(date)
   return NextResponse.json({ ok: true })
 }

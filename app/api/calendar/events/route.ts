@@ -17,6 +17,7 @@ export function parseEventBody(b: Record<string, unknown>, requireAll: boolean):
   const v: Partial<typeof calendarEvents.$inferInsert> = {}
   if (b.type !== undefined || requireAll) {
     if (!CALENDAR_EVENT_TYPES.includes(String(b.type) as CalendarEventType)) return { error: 'Choose a type' }
+    if (b.type === 'holiday') return { error: 'Holidays are saved in the public holidays list. Reload the page and try again.' }
     v.type = String(b.type)
   }
   if (b.title !== undefined || requireAll) {

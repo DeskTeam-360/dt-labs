@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { db, leaveRequests, users } from '@/lib/db'
 import { applyApprovedLeave, emailRequesterDecision, isLeaveManager } from '@/lib/leave-requests'
+import { closeLeaveTicket } from '@/lib/leave-ticket'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,13 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
 
   if (action === 'cancel') {
     if (req.userId !== meId) return NextResponse.json({ error: 'Only the person who asked can cancel' }, { status: 403 })
-    await db.update(leaveRequests).set({ status: 'cancelled', decidedBy: meId, decidedAt: new Date() }).where(and(eq(leaveRequests.id, id), eq(leaveRequests.status, 'pending')))
+    const [gone] = await db
+      .update(leaveRequests)
+      .set({ status: 'cancelled', decidedBy: meId, decidedAt: new Date() })
+      .where(and(eq(leaveRequests.id, id), eq(leaveRequests.status, 'pending')))
+      .returning({ id: leaveRequests.id })
+    if (!gone) return NextResponse.json({ error: 'This request was just decided' }, { status: 409 })
+    await closeLeaveTicket(req.ticketId, 'cancelled', meId)
     return NextResponse.json({ ok: true, status: 'cancelled' })
   }
 
@@ -58,6 +65,8 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       return NextResponse.json({ error: 'Could not put the leave in the calendar. Nothing was changed; try again.' }, { status: 500 })
     }
   }
+
+  await closeLeaveTicket(req.ticketId, approved ? 'approved' : 'rejected', meId)
 
   try {
     const [asker] = await db.select({ fullName: users.fullName, email: users.email }).from(users).where(eq(users.id, req.userId)).limit(1)

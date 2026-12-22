@@ -91,7 +91,7 @@ export function LeaveRequestsPanel({ manager }: { manager: boolean }) {
       .catch(() => undefined)
   }, [])
 
-  // The button in the email or the calendar opens the request here (?request=<id>&action=approve|reject).
+  // The link in the ticket or the calendar opens the request here (?request=<id>&action=approve|reject).
   const wantedId = params.get('request')
   const wantedAction = params.get('action') === 'reject' ? 'reject' : 'approve'
   useEffect(() => {

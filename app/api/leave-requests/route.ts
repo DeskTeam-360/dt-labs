@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/auth'
 import { db, leaveRequests, users } from '@/lib/db'
 import { applyApprovedLeave, checkLeaveRange, emailApproverNewRequest, findLeaveOverlaps, isLeaveManager, loadApprovers } from '@/lib/leave-requests'
+import { createLeaveTicket } from '@/lib/leave-ticket'
 import { isLeaveType, leaveLabel } from '@/lib/leave-types'
 
 export const dynamic = 'force-dynamic'
@@ -90,7 +91,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ id: row.id, status: 'approved' }, { status: 201 })
   }
 
-  // The request is saved; the emails must not undo it.
+  // The request is saved; telling HR must not undo it.
+  try {
+    await createLeaveTicket({ id: row.id, userId, fullName: person.fullName || person.email, leaveType: values.leaveType, startDate: range.from, endDate: range.to, reason })
+    return NextResponse.json({ id: row.id, status: 'pending' }, { status: 201 })
+  } catch (e) {
+    console.error('[leave] ticket:', e)
+  }
+  // Only when the ticket could not be made: an email, so the request is not missed.
   try {
     const overlaps = await findLeaveOverlaps(range.from, range.to, userId)
     for (const a of await loadApprovers(userId)) {

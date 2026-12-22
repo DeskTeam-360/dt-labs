@@ -36,6 +36,10 @@ const DONE_STATUSES = ['closed', 'resolved', 'done', 'completed']
 const MAX_IN_CELL = 3
 type TypeOption = { label: string; value?: string; options?: { value: string; label: string }[] }
 const NEEDS_PERSON = ['birthday', 'leave', 'duty']
+/** Holidays are not calendar entries but days in the public holidays list, so they are edited by their date. */
+const holidayAsEntry = (date: string, name: string): CalendarEventOut => ({
+  id: `holiday:${date}`, type: 'holiday', title: name, start_date: date, end_date: date, user_id: null, user_name: null, repeat_yearly: false, notes: null, origin_start: date, origin_end: date,
+})
 const isLeaveChoice = (t?: string) => !!t && t.startsWith('leave:')
 
 /**
@@ -240,13 +244,16 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
       const start = v.range[0].format('YYYY-MM-DD')
       const end = v.range[1].format('YYYY-MM-DD')
       const leave = isNew && isLeaveChoice(v.type)
-      const url = leave ? '/api/leave-requests' : isNew ? '/api/calendar/events' : `/api/calendar/events/${(editing as CalendarEventOut).id}`
-      const body = leave
+      const holiday = v.type === 'holiday'
+      const url = holiday ? '/api/holidays' : leave ? '/api/leave-requests' : isNew ? '/api/calendar/events' : `/api/calendar/events/${(editing as CalendarEventOut).id}`
+      const body = holiday
+        ? { date: start, end_date: end, name: v.title, replace_date: isNew ? null : (editing as CalendarEventOut).origin_start }
+        : leave
         ? { leave_type: v.type.slice(6), from: start, to: end, reason: v.notes ?? '', user_id: v.user_id ?? user.id }
         : isLeaveChoice(v.type)
         ? { leave_type: v.type.slice(6), start_date: start, end_date: end, notes: v.notes ?? '' }
         : { type: v.type, title: v.title, user_id: v.user_id ?? null, start_date: start, end_date: end, repeat_yearly: !!v.repeat_yearly, notes: v.notes ?? null }
-      const res = await fetch(url, { method: isNew ? 'POST' : 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const res = await fetch(url, { method: isNew || holiday ? 'POST' : 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const j = (await res.json().catch(() => ({}))) as { error?: string; status?: string }
       if (!res.ok) throw new Error(j.error || 'Failed to save')
       if (j.status === 'pending') message.success('Request sent. It shows as waiting until HR or an administrator decides.')
@@ -302,6 +309,12 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
 
   const remove = async (id: string) => {
     const res = await fetch(`/api/calendar/events/${id}`, { method: 'DELETE', credentials: 'include' })
+    if (!res.ok) return message.error('Failed to delete')
+    setReloadKey((k) => k + 1)
+  }
+
+  const removeHoliday = async (date: string) => {
+    const res = await fetch(`/api/holidays?date=${date}`, { method: 'DELETE', credentials: 'include' })
     if (!res.ok) return message.error('Failed to delete')
     setReloadKey((k) => k + 1)
   }
@@ -477,7 +490,19 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
                   const popup =
                     lines.length === 0 ? null : (
                       <div style={{ width: 340, maxHeight: 340, overflowY: 'auto' }}>
-                        {hol ? <Tag color="red" style={{ marginBottom: 8 }}>Holiday: {hol}</Tag> : null}
+                        {hol ? (
+                          <Flex justify="space-between" align="flex-start" gap={8} style={{ marginBottom: 8 }}>
+                            <Tag color="red" style={{ margin: 0, whiteSpace: 'normal' }}>Holiday: {hol}</Tag>
+                            {canEdit ? (
+                              <Space size={4}>
+                                <Button size="small" icon={<EditOutlined />} onClick={() => openForm(holidayAsEntry(k, hol))} aria-label="Edit holiday" />
+                                <Popconfirm title="Remove this holiday?" description="It becomes a normal day again in team availability too." okText="Remove" onConfirm={() => void removeHoliday(k)}>
+                                  <Button size="small" danger icon={<DeleteOutlined />} aria-label="Remove holiday" />
+                                </Popconfirm>
+                              </Space>
+                            ) : null}
+                          </Flex>
+                        ) : null}
                         <Flex vertical gap={10}>
                           {ev.map((e) => (
                             <Flex key={`${e.id}-${e.start_date}`} justify="space-between" align="flex-start" gap={8}>
@@ -587,9 +612,9 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
           form={form}
           layout="vertical"
           onValuesChange={(changed, all) => {
-            // Birthdays and holidays come back every year; the title is suggested from the person.
+            // Birthdays come back every year; the title is suggested from the person.
             if ('type' in changed) {
-              form.setFieldsValue({ repeat_yearly: changed.type === 'birthday' || changed.type === 'holiday' })
+              form.setFieldsValue({ repeat_yearly: changed.type === 'birthday' })
             }
             if (('user_id' in changed || 'type' in changed) && !all.title) {
               const t = suggestTitle(all.type as CalendarEventType, all.user_id)
@@ -605,11 +630,11 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
                       { label: 'Leave', options: LEAVE_TYPES.map((t) => ({ value: `leave:${t.value}`, label: t.label })) },
                       ...(canEdit && editing === 'new' ? [{ label: 'Other', options: CALENDAR_EVENT_TYPES.filter((t) => t !== 'leave').map((t) => ({ value: t, label: CALENDAR_TYPE_META[t].label })) }] : []),
                     ]
-                  : CALENDAR_EVENT_TYPES.map((t) => ({ value: t, label: CALENDAR_TYPE_META[t].label }))) as TypeOption[]
+                  : CALENDAR_EVENT_TYPES.filter((t) => (t === 'holiday') === (formType === 'holiday')).map((t) => ({ value: t, label: CALENDAR_TYPE_META[t].label }))) as TypeOption[]
               }
             />
           </Form.Item>
-          {canEdit && (editing === 'new' || !isLeaveChoice(formType)) ? (
+          {canEdit && formType !== 'holiday' && (editing === 'new' || !isLeaveChoice(formType)) ? (
             <Form.Item
               name="user_id"
               label="Person"
@@ -620,7 +645,7 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
             </Form.Item>
           ) : null}
           {!isLeaveChoice(formType) ? (
-            <Form.Item name="title" label="Title" rules={[{ required: true, message: 'Enter a title' }]}>
+            <Form.Item name="title" label="Title" rules={[{ required: true, whitespace: true, message: 'Enter a title' }]} extra={formType === 'holiday' ? 'A day off for everyone. It is also saved in Team Availability.' : undefined}>
               <Input maxLength={200} />
             </Form.Item>
           ) : null}
@@ -628,12 +653,12 @@ export default function CalendarContent({ user }: { user: { id: string; email?: 
             <DatePicker.RangePicker allowClear={false} style={{ width: '100%' }} />
           </Form.Item>
           <LeaveOverlapWarning form={form} active={editing === 'new' && isLeaveChoice(formType)} />
-          {!isLeaveChoice(formType) ? (
+          {!isLeaveChoice(formType) && formType !== 'holiday' ? (
             <Form.Item name="repeat_yearly" label="Repeats every year" valuePropName="checked">
               <Switch />
             </Form.Item>
           ) : null}
-          <Form.Item name="notes" label={isLeaveChoice(formType) ? 'Notes / reason' : 'Notes'} rules={[{ required: isLeaveChoice(formType) && !canEdit, whitespace: true, message: 'Give a reason' }]}>
+          <Form.Item hidden={formType === 'holiday'} name="notes" label={isLeaveChoice(formType) ? 'Notes / reason' : 'Notes'} rules={[{ required: isLeaveChoice(formType) && !canEdit, whitespace: true, message: 'Give a reason' }]}>
             <Input.TextArea rows={3} maxLength={2000} />
           </Form.Item>
         </Form>
