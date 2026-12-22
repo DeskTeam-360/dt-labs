@@ -2,13 +2,16 @@ import { and, eq } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 
 import { auth } from '@/auth'
-import { commentAttachments, db, ticketComments } from '@/lib/db'
+import { commentAttachments, db, ticketAttachments, ticketComments } from '@/lib/db'
 import { bumpTicketDataVersion } from '@/lib/firebase/ticket-sync-server'
-import { deleteObject } from '@/lib/storage-idrive'
+import { deleteObject } from '@/lib/storage-provider'
 import type { TicketActorRole } from '@/lib/ticket-activity-log'
 import { logTicketActivity } from '@/lib/ticket-activity-log'
 
-/** DELETE /api/tickets/[id]/comments/[commentId]/attachments/[attachmentId] */
+/**
+ * DELETE /api/tickets/[id]/comments/[commentId]/attachments/[attachmentId]
+ * Same edit rules as PATCH comment: own comment, or (team only) another agent's note.
+ */
 export async function DELETE(
   _request: Request,
   { params }: { params: Promise<{ id: string; commentId: string; attachmentId: string }> }
@@ -29,6 +32,7 @@ export async function DELETE(
       id: ticketComments.id,
       ticketId: ticketComments.ticketId,
       userId: ticketComments.userId,
+      visibility: ticketComments.visibility,
     })
     .from(ticketComments)
     .where(and(eq(ticketComments.id, commentId), eq(ticketComments.ticketId, ticketId)))
@@ -37,14 +41,17 @@ export async function DELETE(
   if (!comment) {
     return NextResponse.json({ error: 'Comment not found' }, { status: 404 })
   }
-  if (comment.userId !== session.user.id) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const role = (session.user as { role?: string }).role?.toLowerCase()
+  const mayEditOthersNote = role !== 'customer' && comment.visibility === 'note'
+  if (comment.userId !== session.user.id && !mayEditOthersNote) {
+    return NextResponse.json({ error: "Cannot remove files from another agent's reply" }, { status: 403 })
   }
 
   const [att] = await db
     .select({
       id: commentAttachments.id,
       filePath: commentAttachments.filePath,
+      fileUrl: commentAttachments.fileUrl,
       fileName: commentAttachments.fileName,
     })
     .from(commentAttachments)
@@ -58,14 +65,18 @@ export async function DELETE(
   await db.delete(commentAttachments).where(eq(commentAttachments.id, attachmentId))
 
   const fp = att.filePath?.trim()
-  if (fp) {
+  // Split and merged tickets point to the same stored file: keep it while anything else still uses it.
+  const [[otherComment], [otherTicket]] = await Promise.all([
+    db.select({ id: commentAttachments.id }).from(commentAttachments).where(eq(commentAttachments.fileUrl, att.fileUrl)).limit(1),
+    db.select({ id: ticketAttachments.id }).from(ticketAttachments).where(eq(ticketAttachments.fileUrl, att.fileUrl)).limit(1),
+  ])
+  if (fp && !otherComment && !otherTicket) {
     const result = await deleteObject(fp.replace(/^\/+/, ''))
     if (!result.ok) {
       console.error('[DELETE comment attachment] storage', result.error)
     }
   }
 
-  const role = (session.user as { role?: string }).role?.toLowerCase()
   const actorRole: TicketActorRole = role === 'customer' ? 'customer' : 'agent'
   await logTicketActivity({
     ticketId,

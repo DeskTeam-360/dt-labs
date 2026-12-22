@@ -43,14 +43,14 @@ export default function SharedReportView({ data }: { data: ViewData }) {
 
   // Every picture in one list, so the viewer can step through them.
   const gallery = useMemo(() => {
-    const out: { url: string; label: string }[] = []
+    const out: { url: string; label: string; mobile: boolean }[] = []
     for (const s of shots) {
-      if (s.desktop) out.push({ url: s.desktop, label: `${s.title} · Desktop` })
-      if (s.mobile) out.push({ url: s.mobile, label: `${s.title} · Mobile` })
+      if (s.desktop) out.push({ url: s.desktop, label: `${s.title} · Desktop`, mobile: false })
+      if (s.mobile) out.push({ url: s.mobile, label: `${s.title} · Mobile`, mobile: true })
     }
     for (const c of comparison) {
-      out.push({ url: c.before, label: `${c.title} · ${c.device === 'mobile' ? 'Mobile' : 'Desktop'} · Before the update` })
-      out.push({ url: c.after, label: `${c.title} · ${c.device === 'mobile' ? 'Mobile' : 'Desktop'} · After the update` })
+      out.push({ url: c.before, label: `${c.title} · ${c.device === 'mobile' ? 'Mobile' : 'Desktop'} · Before the update`, mobile: c.device === 'mobile' })
+      out.push({ url: c.after, label: `${c.title} · ${c.device === 'mobile' ? 'Mobile' : 'Desktop'} · After the update`, mobile: c.device === 'mobile' })
     }
     return out
   }, [shots, comparison])
@@ -303,13 +303,17 @@ export default function SharedReportView({ data }: { data: ViewData }) {
                   <div>
                     <div className="sr-cap">Before</div>
                     <div className={c.device === 'mobile' ? 'sr-frame mobile' : 'sr-frame'} onClick={() => setViewer(indexOf(c.before))} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setViewer(indexOf(c.before))}>
+                      <div className="chrome"><i /><i /><i /></div>
                       <div className="pic"><img src={c.before} alt={`${c.title} before the update`} loading="lazy" /></div>
+                      <span className="zoom">View full page</span>
                     </div>
                   </div>
                   <div>
                     <div className="sr-cap">After</div>
                     <div className={c.device === 'mobile' ? 'sr-frame mobile' : 'sr-frame'} onClick={() => setViewer(indexOf(c.after))} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setViewer(indexOf(c.after))}>
+                      <div className="chrome"><i /><i /><i /></div>
                       <div className="pic"><img src={c.after} alt={`${c.title} after the update`} loading="lazy" /></div>
+                      <span className="zoom">View full page</span>
                     </div>
                   </div>
                 </div>
@@ -344,7 +348,7 @@ export default function SharedReportView({ data }: { data: ViewData }) {
             </span>
           </div>
           <div className="sr-vw-body">
-            <img className={gallery[viewer].label.endsWith('Mobile') ? 'mob' : undefined} src={gallery[viewer].url} alt={gallery[viewer].label} onClick={(e) => e.stopPropagation()} />
+            <img className={gallery[viewer].mobile ? 'mob' : undefined} src={gallery[viewer].url} alt={gallery[viewer].label} onClick={(e) => e.stopPropagation()} />
           </div>
         </div>
       ) : null}

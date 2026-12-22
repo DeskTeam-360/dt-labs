@@ -42,6 +42,29 @@ import { sendAgentClosesTicketEmail, sendTicketAssignedEmail } from '@/lib/ticke
 import { isClosedLikeTicketStatus } from '@/lib/ticket-status-workflow'
 import { assertCustomerMayUseTicketType } from '@/lib/ticket-type-customer-access'
 
+type AttachmentInput = { file_url: string; file_name: string; file_path: string }
+
+/** Adds and removes files of the ticket itself. Only files of this ticket can be removed. Returns what goes in the activity log. */
+async function applyTicketAttachmentChanges(ticketId: number, add: unknown, remove: unknown, userId: string | null | undefined): Promise<Record<string, unknown>> {
+  const toAdd = (Array.isArray(add) ? add : []) as AttachmentInput[]
+  const toRemove = (Array.isArray(remove) ? remove : []) as string[]
+  const meta: Record<string, unknown> = {}
+  if (toRemove.length > 0) {
+    const removed = await db
+      .delete(ticketAttachments)
+      .where(and(eq(ticketAttachments.ticketId, ticketId), inArray(ticketAttachments.id, toRemove)))
+      .returning({ id: ticketAttachments.id, file_name: ticketAttachments.fileName })
+    if (removed.length > 0) meta.attachments_removed = removed
+  }
+  if (toAdd.length > 0) {
+    await db
+      .insert(ticketAttachments)
+      .values(toAdd.map((a) => ({ ticketId, fileUrl: a.file_url, fileName: a.file_name, filePath: a.file_path, uploadedBy: userId })))
+    meta.attachments_added = toAdd.map((a) => ({ file_name: a.file_name ?? '' }))
+  }
+  return meta
+}
+
 export async function triggerTicketUpdatedAutomation(ticketId: number) {
   try {
     const [row] = await db
@@ -409,7 +432,7 @@ export async function patchTicket(
     return NextResponse.json({ ok: true, ticket_type: cls })
   }
 
-  // Quick path: description only (from detail page)
+  // Quick path: description and its attachments (from detail page)
   if (body.description !== undefined && !body.title && !body.assignees && !body.tag_ids) {
     const [cur] = await db
       .select({ description: tickets.description, originalDescription: tickets.originalDescription })
@@ -427,15 +450,18 @@ export async function patchTicket(
         updatedAt: new Date(),
       })
       .where(eq(tickets.id, ticketId))
-    if (descChanged) {
+    const attachmentMeta = await applyTicketAttachmentChanges(ticketId, body.attachments_add, body.attachments_delete, session.user?.id)
+    if (descChanged || Object.keys(attachmentMeta).length > 0) {
       await logTicketActivity({
         ticketId,
         actorUserId,
         actorRole,
         action: 'ticket_updated',
         metadata: {
-          changed_keys: ['description'],
-          changes: { description: { from: cur.description, to: body.description ?? null } },
+          ...(descChanged
+            ? { changed_keys: ['description'], changes: { description: { from: cur.description, to: body.description ?? null } } }
+            : {}),
+          ...attachmentMeta,
         },
       })
     }
@@ -719,29 +745,7 @@ export async function patchTicket(
     }
   }
 
-  let attachmentsRemovedMeta: { id: string; file_name: string }[] = []
-  if (attachments_delete?.length > 0) {
-    const removedRows = await db
-      .select({ id: ticketAttachments.id, fileName: ticketAttachments.fileName })
-      .from(ticketAttachments)
-      .where(
-        and(eq(ticketAttachments.ticketId, ticketId), inArray(ticketAttachments.id, attachments_delete))
-      )
-    attachmentsRemovedMeta = removedRows.map((r) => ({ id: r.id, file_name: r.fileName }))
-    await db.delete(ticketAttachments).where(inArray(ticketAttachments.id, attachments_delete))
-  }
-
-  if (attachments_add?.length > 0) {
-    await db.insert(ticketAttachments).values(
-      attachments_add.map((a: { file_url: string; file_name: string; file_path: string }) => ({
-        ticketId,
-        fileUrl: a.file_url,
-        fileName: a.file_name,
-        filePath: a.file_path,
-        uploadedBy: session.user?.id,
-      }))
-    )
-  }
+  const attachmentMeta = await applyTicketAttachmentChanges(ticketId, attachments_add, attachments_delete, session.user?.id)
 
   if (beforeSnapshot) {
     const afterSnapshot = await loadTicketActivitySnapshot(ticketId)
@@ -757,12 +761,7 @@ export async function patchTicket(
           meta.entity_labels = entityLabels
         }
       }
-      if (attachments_add.length > 0) {
-        meta.attachments_added = attachments_add.map((a: { file_name?: string }) => ({
-          file_name: a.file_name ?? '',
-        }))
-      }
-      if (attachmentsRemovedMeta.length > 0) meta.attachments_removed = attachmentsRemovedMeta
+      Object.assign(meta, attachmentMeta)
       if (Object.keys(meta).length > 0) {
         await logTicketActivity({
           ticketId,
